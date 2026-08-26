@@ -1,0 +1,27 @@
+<div id="comment-{{ comment.id }}" class="comment-item" style="border: 2px solid var(--primary-border);">
+  <div class="comment-header">
+    <span style="font-weight: 600;">Edycja komentarza</span>
+  </div>
+  <div class="comment-body">
+    <form hx-post="/comments/{{ comment.id }}/edit"
+          hx-target="#comment-{{ comment.id }}"
+          hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-group">
+        <textarea name="content" class="form-textarea" rows="4" required>{{ comment.content }}</textarea>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+        <button type="button"
+                class="btn btn-secondary btn-sm"
+                hx-get="/comments/{{ comment.id }}/view"
+                hx-target="#comment-{{ comment.id }}"
+                hx-swap="outerHTML">
+          Anuluj
+        </button>
+        <button type="submit" class="btn btn-primary btn-sm">
+          Zapisz zmiany
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block title %}Zgłoszenia - Issue Tracker{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-title-group">
+    <h1 class="page-title">Zgłoszenia</h1>
+    <p class="page-subtitle">Zarządzaj błędami, zadaniami i nowymi funkcjonalnościami</p>
+  </div>
+  <div>
+    <a href="/issues/new" class="btn btn-primary">
+      ➕ Nowe zgłoszenie
+    </a>
+  </div>
+</div>
+
+<!-- Filters Toolbar -->
+<div class="filter-bar">
+  <form id="filter-form"
+        hx-get="/issues/table"
+        hx-target="#issue-table-wrapper"
+        hx-trigger="change, keyup changed delay:300ms from:#search-input"
+        hx-indicator="#loading-indicator">
+    <div class="filter-grid">
+      <!-- Search Input -->
+      <div>
+        <input type="text"
+               id="search-input"
+               name="search"
+               class="form-input"
+               placeholder="🔍 Szukaj w tytule i opisie..."
+               value="{{ search|default('') }}">
+      </div>
+
+      <!-- Status Filter -->
+      <div>
+        <select name="status" class="form-select">
+          <option value="">Status (Wszystkie)</option>
+          <option value="OPEN" {% if status == 'OPEN' %}selected{% endif %}>OPEN</option>
+          <option value="IN_PROGRESS" {% if status == 'IN_PROGRESS' %}selected{% endif %}>IN PROGRESS</option>
+          <option value="CLOSED" {% if status == 'CLOSED' %}selected{% endif %}>CLOSED</option>
+        </select>
+      </div>
+
+      <!-- Type Filter -->
+      <div>
+        <select name="type_id" class="form-select">
+          <option value="">Typ (Wszystkie)</option>
+          {% for it in issue_types %}
+          <option value="{{ it.id }}" {% if type_id == it.id|string %}selected{% endif %}>{{ it.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Tag Filter -->
+      <div>
+        <select name="tag_id" class="form-select">
+          <option value="">Tag (Wszystkie)</option>
+          {% for tag in tags %}
+          <option value="{{ tag.id }}" {% if tag_id == tag.id|string %}selected{% endif %}>#{{ tag.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Assignee Filter -->
+      <div>
+        <select name="assignee_id" class="form-select">
+          <option value="">Przypisany (Wszyscy)</option>
+          <option value="-1" {% if assignee_id == '-1' %}selected{% endif %}>[Nieprzypisany]</option>
+          {% for u in users %}
+          <option value="{{ u.id }}" {% if assignee_id == u.id|string %}selected{% endif %}>{{ u.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Reporter Filter -->
+      <div>
+        <select name="reporter_id" class="form-select">
+          <option value="">Zgłaszający (Wszyscy)</option>
+          {% for u in users %}
+          <option value="{{ u.id }}" {% if reporter_id == u.id|string %}selected{% endif %}>{{ u.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Reset Filter Button -->
+      <div>
+        <a href="/issues" class="btn btn-secondary" title="Resetuj filtry">
+          ✕ Wyczyść
+        </a>
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- Dynamic Issues Table Container -->
+<div id="issue-table-wrapper">
+  {% include "issues/_table.html" %}
+</div>
+
+{% endblock %}

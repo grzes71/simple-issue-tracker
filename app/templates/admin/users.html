@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}Zarządzanie Użytkownikami - Panel Administratora{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-title-group">
+    <h1 class="page-title">👥 Użytkownicy</h1>
+    <p class="page-subtitle">Zarządzanie kontami, uprawnieniami i statusem aktywności</p>
+  </div>
+</div>
+
+{% if message %}
+<div class="alert alert-success">
+  <span>{{ message }}</span>
+</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-danger">
+  <span>{{ error }}</span>
+</div>
+{% endif %}
+
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; align-items: start;">
+  <!-- Users List Table -->
+  <div class="card">
+    <div class="card-header">
+      <span style="font-weight: 600;">Wszyscy użytkownicy ({{ users|length }})</span>
+    </div>
+    <div class="table-container">
+      <table class="issue-table">
+        <thead>
+          <tr>
+            <th>Użytkownik</th>
+            <th>Email</th>
+            <th>Rola</th>
+            <th>Status</th>
+            <th style="text-align: right;">Akcje</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in users %}
+          <tr>
+            <td>
+              <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <div class="user-avatar" style="width: 24px; height: 24px; font-size: 0.75rem;">
+                  {{ u.name[:1]|upper }}
+                </div>
+                <strong>{{ u.name }}</strong>
+              </div>
+            </td>
+            <td style="color: var(--text-muted); font-size: 0.8125rem;">{{ u.email }}</td>
+            <td>
+              <form action="/admin/users/{{ u.id }}/role" method="post" style="display: inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <select name="role" class="form-select" style="padding: 0.2rem 0.4rem; font-size: 0.75rem;" onchange="this.form.submit()">
+                  <option value="user" {% if u.role.value == 'user' %}selected{% endif %}>User</option>
+                  <option value="admin" {% if u.role.value == 'admin' %}selected{% endif %}>Admin</option>
+                </select>
+              </form>
+            </td>
+            <td>
+              {% if u.is_active %}
+              <span class="badge badge-status-closed">Aktywny</span>
+              {% else %}
+              <span class="badge" style="background-color: var(--bg-subtle); color: var(--text-muted);">Nieaktywny</span>
+              {% endif %}
+            </td>
+            <td style="text-align: right;">
+              <form action="/admin/users/{{ u.id }}/toggle-active" method="post" style="display: inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                {% if u.is_active %}
+                <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--danger-text);" title="Dezaktywuj">
+                  Dezaktywuj
+                </button>
+                {% else %}
+                <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--success-text);" title="Aktywuj">
+                  Aktywuj
+                </button>
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Create New User Form -->
+  <div class="card">
+    <div class="card-header">
+      <span style="font-weight: 600;">➕ Dodaj nowego użytkownika</span>
+    </div>
+    <div class="card-body">
+      <form action="/admin/users" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="form-group">
+          <label for="name" class="form-label">Imię i Nazwisko *</label>
+          <input type="text" id="name" name="name" class="form-input" required placeholder="np. Jan Kowalski">
+        </div>
+
+        <div class="form-group">
+          <label for="email" class="form-label">Adres Email *</label>
+          <input type="email" id="email" name="email" class="form-input" required placeholder="np. jan@firma.pl">
+        </div>
+
+        <div class="form-group">
+          <label for="password" class="form-label">Hasło początkowe *</label>
+          <input type="password" id="password" name="password" class="form-input" required placeholder="Minimum 6 znaków">
+        </div>
+
+        <div class="form-group">
+          <label for="role" class="form-label">Rola *</label>
+          <select id="role" name="role" class="form-select">
+            <option value="user">User (Zwykły użytkownik)</option>
+            <option value="admin">Admin (Administrator)</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">
+          Utwórz użytkownika
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

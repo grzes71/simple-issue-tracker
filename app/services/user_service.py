@@ -1,0 +1,107 @@
+from typing import Sequence, Optional
+from sqlalchemy import select, func, and_
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.models.user import User, UserRole
+from app.core.security import hash_password, verify_password
+
+class UserServiceException(Exception):
+    pass
+
+class UserService:
+    @staticmethod
+    async def get_by_id(session: AsyncSession, user_id: int) -> Optional[User]:
+        result = await session.execute(select(User).where(User.id == user_id))
+        return result.scalars().first()
+
+    @staticmethod
+    async def get_by_email(session: AsyncSession, email: str) -> Optional[User]:
+        normalized_email = email.strip().lower()
+        result = await session.execute(select(User).where(User.email == normalized_email))
+        return result.scalars().first()
+
+    @staticmethod
+    async def authenticate(session: AsyncSession, email: str, password: str) -> Optional[User]:
+        user = await UserService.get_by_email(session, email)
+        if not user or not user.is_active:
+            return None
+        if not verify_password(password, user.password_hash):
+            return None
+        return user
+
+    @staticmethod
+    async def list_all(session: AsyncSession) -> Sequence[User]:
+        result = await session.execute(select(User).order_by(User.id.asc()))
+        return result.scalars().all()
+
+    @staticmethod
+    async def list_active(session: AsyncSession) -> Sequence[User]:
+        result = await session.execute(select(User).where(User.is_active == True).order_by(User.name.asc()))
+        return result.scalars().all()
+
+    @staticmethod
+    async def count_active_admins(session: AsyncSession) -> int:
+        result = await session.execute(
+            select(func.count(User.id)).where(
+                and_(User.role == UserRole.ADMIN, User.is_active == True)
+            )
+        )
+        return result.scalar_one()
+
+    @staticmethod
+    async def create_user(
+        session: AsyncSession,
+        email: str,
+        name: str,
+        password: str,
+        role: UserRole = UserRole.USER
+    ) -> User:
+        normalized_email = email.strip().lower()
+        existing = await UserService.get_by_email(session, normalized_email)
+        if existing:
+            raise UserServiceException(f"Użytkownik o adresie email '{normalized_email}' już istnieje.")
+        
+        user = User(
+            email=normalized_email,
+            name=name.strip(),
+            password_hash=hash_password(password),
+            role=role,
+            is_active=True
+        )
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+        return user
+
+    @staticmethod
+    async def toggle_active(session: AsyncSession, target_user_id: int) -> User:
+        user = await UserService.get_by_id(session, target_user_id)
+        if not user:
+            raise UserServiceException("Użytkownik nie istnieje.")
+        
+        # If user is currently active admin and we want to deactivate
+        if user.is_active and user.role == UserRole.ADMIN:
+            active_admins = await UserService.count_active_admins(session)
+            if active_admins <= 1:
+                raise UserServiceException("Nie można dezaktywować jedynego aktywnego administratora w systemie.")
+        
+        user.is_active = not user.is_active
+        await session.commit()
+        await session.refresh(user)
+        return user
+
+    @staticmethod
+    async def update_role(session: AsyncSession, target_user_id: int, new_role: UserRole) -> User:
+        user = await UserService.get_by_id(session, target_user_id)
+        if not user:
+            raise UserServiceException("Użytkownik nie istnieje.")
+        
+        # If user is admin and demoting to user
+        if user.role == UserRole.ADMIN and new_role != UserRole.ADMIN and user.is_active:
+            active_admins = await UserService.count_active_admins(session)
+            if active_admins <= 1:
+                raise UserServiceException("Nie można odebrać uprawnień jedynemu aktywnemu administratorowi w systemie.")
+        
+        user.role = new_role
+        await session.commit()
+        await session.refresh(user)
+        return user

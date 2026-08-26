@@ -1,0 +1,288 @@
+from typing import Optional, List, Tuple, Sequence, Any
+from datetime import datetime, timezone
+import math
+from sqlalchemy import select, func, and_, or_, distinct
+from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.models.issue import Issue, IssueStatus
+from app.models.issue_type import IssueType
+from app.models.user import User, UserRole
+from app.models.tag import Tag, issue_tags
+from app.models.comment import Comment
+from app.services.tag_service import TagService
+from app.services.issue_type_service import IssueTypeService
+
+class IssueServiceException(Exception):
+    pass
+
+class IssueService:
+    @staticmethod
+    def can_edit(user: User, issue: Issue) -> bool:
+        if not user or not user.is_active:
+            return False
+        if user.role == UserRole.ADMIN:
+            return True
+        if issue.reporter_id == user.id:
+            return True
+        if issue.assignee_id == user.id:
+            return True
+        return False
+
+    @staticmethod
+    async def get_by_id(session: AsyncSession, issue_id: int) -> Optional[Issue]:
+        query = (
+            select(Issue)
+            .where(Issue.id == issue_id)
+            .options(
+                joinedload(Issue.issue_type),
+                joinedload(Issue.reporter),
+                joinedload(Issue.assignee),
+                selectinload(Issue.tags),
+                selectinload(Issue.attachments),
+                selectinload(Issue.comments).joinedload(Comment.author),
+                selectinload(Issue.comments).selectinload(Comment.attachments)
+            )
+            .execution_options(populate_existing=True)
+        )
+        result = await session.execute(query)
+        return result.scalars().first()
+
+    @staticmethod
+    async def create_issue(
+        session: AsyncSession,
+        title: str,
+        issue_type_id: int,
+        reporter: User,
+        description: Optional[str] = None,
+        assignee_id: Optional[int] = None,
+        raw_tags: Optional[str | List[str]] = None
+    ) -> Issue:
+        if not reporter or not reporter.is_active:
+            raise IssueServiceException("Nieaktywny użytkownik nie może tworzyć zgłoszeń.")
+        
+        clean_title = title.strip() if title else ""
+        if not clean_title:
+            raise IssueServiceException("Tytuł zgłoszenia jest wymagany.")
+
+        issue_type = await IssueTypeService.get_by_id(session, issue_type_id)
+        if not issue_type or not issue_type.is_active:
+            raise IssueServiceException("Wybrany typ zgłoszenia nie istnieje lub jest nieaktywny.")
+
+        if assignee_id:
+            assignee_res = await session.execute(select(User).where(User.id == assignee_id))
+            assignee = assignee_res.scalars().first()
+            if not assignee or not assignee.is_active:
+                raise IssueServiceException("Przypisany użytkownik nie istnieje lub jest nieaktywny.")
+
+        tags = await TagService.get_or_create_tags(session, raw_tags)
+
+        issue = Issue(
+            title=clean_title,
+            description=description.strip() if description else None,
+            issue_type_id=issue_type_id,
+            status=IssueStatus.OPEN,
+            reporter_id=reporter.id,
+            assignee_id=assignee_id if assignee_id else None,
+            tags=tags
+        )
+        session.add(issue)
+        await session.commit()
+        await session.refresh(issue)
+        return issue
+
+    @staticmethod
+    async def update_issue(
+        session: AsyncSession,
+        issue_id: int,
+        current_user: User,
+        title: str,
+        issue_type_id: int,
+        description: Optional[str] = None,
+        assignee_id: Optional[int] = None,
+        raw_tags: Optional[str | List[str]] = None
+    ) -> Issue:
+        issue = await IssueService.get_by_id(session, issue_id)
+        if not issue:
+            raise IssueServiceException("Zgłoszenie nie istnieje.")
+
+        if not IssueService.can_edit(current_user, issue):
+            raise IssueServiceException("Brak uprawnień do edycji tego zgłoszenia.")
+
+        clean_title = title.strip() if title else ""
+        if not clean_title:
+            raise IssueServiceException("Tytuł zgłoszenia jest wymagany.")
+
+        # Check issue type exists
+        issue_type = await IssueTypeService.get_by_id(session, issue_type_id)
+        if not issue_type:
+            raise IssueServiceException("Wybrany typ zgłoszenia nie istnieje.")
+        # If type is changing and new type is inactive
+        if issue.issue_type_id != issue_type_id and not issue_type.is_active:
+            raise IssueServiceException("Nie można zmienić typu na nieaktywny.")
+
+        if assignee_id:
+            assignee_res = await session.execute(select(User).where(User.id == assignee_id))
+            assignee = assignee_res.scalars().first()
+            if not assignee or not assignee.is_active:
+                raise IssueServiceException("Przypisany użytkownik nie istnieje lub jest nieaktywny.")
+
+        tags = await TagService.get_or_create_tags(session, raw_tags)
+
+        issue.title = clean_title
+        issue.description = description.strip() if description else None
+        issue.issue_type_id = issue_type_id
+        issue.assignee_id = assignee_id if assignee_id else None
+        issue.tags = tags
+        issue.updated_at = datetime.now(timezone.utc)
+
+        await session.commit()
+        await session.refresh(issue)
+        return issue
+
+    @staticmethod
+    async def update_status(
+        session: AsyncSession,
+        issue_id: int,
+        new_status: IssueStatus,
+        current_user: User
+    ) -> Issue:
+        issue = await IssueService.get_by_id(session, issue_id)
+        if not issue:
+            raise IssueServiceException("Zgłoszenie nie istnieje.")
+
+        if not IssueService.can_edit(current_user, issue):
+            raise IssueServiceException("Brak uprawnień do zmiany statusu tego zgłoszenia.")
+
+        valid_transitions = {
+            IssueStatus.OPEN: [IssueStatus.IN_PROGRESS, IssueStatus.CLOSED],
+            IssueStatus.IN_PROGRESS: [IssueStatus.OPEN, IssueStatus.CLOSED],
+            IssueStatus.CLOSED: [IssueStatus.OPEN, IssueStatus.IN_PROGRESS]
+        }
+
+        if issue.status != new_status:
+            allowed = valid_transitions.get(issue.status, [])
+            if new_status not in allowed:
+                raise IssueServiceException(f"Niedozwolone przejście ze statusu {issue.status.value} do {new_status.value}.")
+
+            issue.status = new_status
+            issue.updated_at = datetime.now(timezone.utc)
+            if new_status == IssueStatus.CLOSED:
+                issue.closed_at = datetime.now(timezone.utc)
+            else:
+                issue.closed_at = None
+
+            await session.commit()
+            await session.refresh(issue)
+
+        return issue
+
+    @staticmethod
+    async def update_assignee(
+        session: AsyncSession,
+        issue_id: int,
+        assignee_id: Optional[int],
+        current_user: User
+    ) -> Issue:
+        issue = await IssueService.get_by_id(session, issue_id)
+        if not issue:
+            raise IssueServiceException("Zgłoszenie nie istnieje.")
+
+        if not IssueService.can_edit(current_user, issue):
+            raise IssueServiceException("Brak uprawnień do zmiany osoby przypisanej.")
+
+        if assignee_id:
+            assignee_res = await session.execute(select(User).where(User.id == assignee_id))
+            assignee = assignee_res.scalars().first()
+            if not assignee or not assignee.is_active:
+                raise IssueServiceException("Przypisany użytkownik nie istnieje lub jest nieaktywny.")
+            issue.assignee_id = assignee_id
+        else:
+            issue.assignee_id = None
+
+        issue.updated_at = datetime.now(timezone.utc)
+        await session.commit()
+        await session.refresh(issue)
+        return issue
+
+    @staticmethod
+    async def list_issues(
+        session: AsyncSession,
+        search: Optional[str] = None,
+        status: Optional[str] = None,
+        type_id: Optional[int] = None,
+        tag_id: Optional[int] = None,
+        assignee_id: Optional[int] = None,
+        reporter_id: Optional[int] = None,
+        page: int = 1,
+        page_size: int = 20
+    ) -> Tuple[Sequence[Issue], int, int]:
+        """
+        Returns (issues, total_count, total_pages) with multi-criteria AND filtering.
+        """
+        conditions = []
+
+        if search:
+            search_term = f"%{search.strip()}%"
+            conditions.append(
+                or_(
+                    Issue.title.ilike(search_term),
+                    Issue.description.ilike(search_term)
+                )
+            )
+
+        if status:
+            try:
+                status_enum = IssueStatus(status.upper())
+                conditions.append(Issue.status == status_enum)
+            except ValueError:
+                pass
+
+        if type_id:
+            conditions.append(Issue.issue_type_id == type_id)
+
+        if assignee_id:
+            if assignee_id == -1:  # -1 represents unassigned
+                conditions.append(Issue.assignee_id.is_(None))
+            else:
+                conditions.append(Issue.assignee_id == assignee_id)
+
+        if reporter_id:
+            conditions.append(Issue.reporter_id == reporter_id)
+
+        if tag_id:
+            conditions.append(
+                Issue.id.in_(
+                    select(issue_tags.c.issue_id).where(issue_tags.c.tag_id == tag_id)
+                )
+            )
+
+        # Count total
+        count_query = select(func.count(distinct(Issue.id)))
+        if conditions:
+            count_query = count_query.where(and_(*conditions))
+        total_count = (await session.execute(count_query)).scalar_one()
+
+        total_pages = max(1, math.ceil(total_count / page_size)) if total_count > 0 else 1
+        page = max(1, min(page, total_pages))
+        offset = (page - 1) * page_size
+
+        # Fetch items
+        query = (
+            select(Issue)
+            .options(
+                joinedload(Issue.issue_type),
+                joinedload(Issue.reporter),
+                joinedload(Issue.assignee),
+                selectinload(Issue.tags)
+            )
+            .order_by(Issue.id.desc())
+            .offset(offset)
+            .limit(page_size)
+        )
+        if conditions:
+            query = query.where(and_(*conditions))
+
+        result = await session.execute(query)
+        issues = result.scalars().all()
+
+        return issues, total_count, total_pages

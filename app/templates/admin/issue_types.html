@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}Zarządzanie Typami Zgłoszeń - Panel Administratora{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-title-group">
+    <h1 class="page-title">🏷️ Typy Zgłoszeń</h1>
+    <p class="page-subtitle">Definiuj i zarządzaj dostępnymi typami zgłoszeń w systemie</p>
+  </div>
+</div>
+
+{% if message %}
+<div class="alert alert-success">
+  <span>{{ message }}</span>
+</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-danger">
+  <span>{{ error }}</span>
+</div>
+{% endif %}
+
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; align-items: start;">
+  <!-- Issue Types Table -->
+  <div class="card">
+    <div class="card-header">
+      <span style="font-weight: 600;">Zdefiniowane typy zgłoszeń ({{ issue_types|length }})</span>
+    </div>
+    <div class="table-container">
+      <table class="issue-table">
+        <thead>
+          <tr>
+            <th>Nazwa</th>
+            <th>Opis</th>
+            <th>Status</th>
+            <th style="text-align: right;">Akcje</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for it in issue_types %}
+          <tr>
+            <td>
+              <strong>{{ it.name }}</strong>
+            </td>
+            <td style="color: var(--text-muted); font-size: 0.8125rem;">
+              {{ it.description or '-' }}
+            </td>
+            <td>
+              {% if it.is_active %}
+              <span class="badge badge-status-closed">Aktywny</span>
+              {% else %}
+              <span class="badge" style="background-color: var(--bg-subtle); color: var(--text-muted);">Nieaktywny</span>
+              {% endif %}
+            </td>
+            <td style="text-align: right;">
+              <form action="/admin/types/{{ it.id }}/toggle-active" method="post" style="display: inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                {% if it.is_active %}
+                <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--danger-text);" title="Dezaktywuj">
+                  Dezaktywuj
+                </button>
+                {% else %}
+                <button type="submit" class="btn btn-secondary btn-sm" style="color: var(--success-text);" title="Aktywuj">
+                  Aktywuj
+                </button>
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Create New Type Form -->
+  <div class="card">
+    <div class="card-header">
+      <span style="font-weight: 600;">➕ Dodaj nowy typ zgłoszenia</span>
+    </div>
+    <div class="card-body">
+      <form action="/admin/types" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="form-group">
+          <label for="name" class="form-label">Nazwa typu *</label>
+          <input type="text" id="name" name="name" class="form-input" required placeholder="np. Improvement, Hotfix">
+        </div>
+
+        <div class="form-group">
+          <label for="description" class="form-label">Opis (opcjonalnie)</label>
+          <input type="text" id="description" name="description" class="form-input" placeholder="Krótki opis zastosowania...">
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">
+          Utwórz typ
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

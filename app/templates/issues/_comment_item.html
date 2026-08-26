@@ -1,0 +1,89 @@
+<div id="comment-{{ comment.id }}" class="comment-item">
+  <div class="comment-header">
+    <div style="display: flex; align-items: center; gap: 0.5rem;">
+      <div class="user-avatar" style="width: 20px; height: 20px; font-size: 0.7rem;">
+        {{ comment.author.name[:1]|upper }}
+      </div>
+      <strong>{{ comment.author.name }}</strong>
+      <span style="color: var(--text-muted); font-size: 0.75rem;">
+        {{ comment.created_at.strftime('%Y-%m-%d %H:%M') }}
+        {% if comment.updated_at != comment.created_at %}
+        <em>(edytowano {{ comment.updated_at.strftime('%H:%M') }})</em>
+        {% endif %}
+      </span>
+    </div>
+
+    {% if current_user and (current_user.is_admin or current_user.id == comment.author_id) %}
+    <div style="display: flex; gap: 0.35rem;">
+      <button class="btn btn-secondary btn-sm"
+              hx-get="/comments/{{ comment.id }}/edit"
+              hx-target="#comment-{{ comment.id }}"
+              hx-swap="outerHTML"
+              title="Edytuj">
+        ✏️ Edytuj
+      </button>
+      <button class="btn btn-secondary btn-sm"
+              hx-delete="/comments/{{ comment.id }}"
+              hx-target="#comment-{{ comment.id }}"
+              hx-swap="outerHTML"
+              hx-confirm="Czy na pewno chcesz usunąć ten komentarz?"
+              title="Usuń">
+        🗑️
+      </button>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="comment-body markdown-body">
+    {{ comment.content|safe_markdown|safe }}
+  </div>
+
+  {% if comment.attachments and comment.attachments|length > 0 %}
+  <div style="padding: 0 0.875rem 0.875rem 0.875rem;">
+    <div class="attachments-grid" style="grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.5rem;">
+      {% for att in comment.attachments %}
+      <div id="attachment-{{ att.id }}" class="attachment-card {% if att.is_image %}attachment-card-thumb{% else %}attachment-card-file{% endif %}" style="font-size: 0.7rem;">
+        {% if att.is_image %}
+        <div class="attachment-preview" style="height: 90px;" onclick="openLightbox('/attachments/{{ att.id }}/view', '{{ att.original_filename|escape }}')" title="Kliknij, aby powiększyć">
+          <img src="/attachments/{{ att.id }}/thumbnail" alt="{{ att.original_filename }}" class="attachment-thumb-img" loading="lazy">
+        </div>
+        {% else %}
+        <div class="attachment-preview" style="height: 60px;">
+          <span class="file-icon" style="font-size: 1.35rem;">
+            {% if att.original_filename.endswith('.pdf') %}📄
+            {% elif att.original_filename.endswith('.zip') or att.original_filename.endswith('.tar') or att.original_filename.endswith('.gz') %}📦
+            {% elif att.original_filename.endswith('.csv') or att.original_filename.endswith('.xlsx') %}📑
+            {% elif att.original_filename.endswith('.txt') or att.original_filename.endswith('.log') %}📝
+            {% else %}📁{% endif %}
+          </span>
+        </div>
+        {% endif %}
+        <div class="attachment-info" style="padding: 0.35rem 0.5rem;">
+          <a href="/attachments/{{ att.id }}/download" class="attachment-filename" title="{{ att.original_filename }}">
+            {{ att.original_filename }}
+          </a>
+          <div class="attachment-meta">
+            <span>{{ att.human_size }}</span>
+            <div class="attachment-actions">
+              <a href="/attachments/{{ att.id }}/download" class="attachment-btn-action" title="Pobierz">
+                ⬇️
+              </a>
+              {% if current_user and (current_user.is_admin or current_user.id == att.uploaded_by_id) %}
+              <button class="attachment-btn-action attachment-btn-del"
+                      hx-delete="/attachments/{{ att.id }}"
+                      hx-target="#attachment-{{ att.id }}"
+                      hx-swap="outerHTML"
+                      hx-confirm="Czy na pewno chcesz usunąć załącznik '{{ att.original_filename|escape }}'?"
+                      title="Usuń">
+                🗑️
+              </button>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>

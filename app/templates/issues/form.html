@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}
+  {% if is_edit %}Edycja zgłoszenia #{{ issue.id }}{% else %}Nowe zgłoszenie{% endif %} - Issue Tracker
+{% endblock %}
+
+{% block content %}
+<div style="max-width: 800px; margin: 0 auto;">
+  <div class="page-header">
+    <div class="page-title-group">
+      <h1 class="page-title">
+        {% if is_edit %}Edycja zgłoszenia #{{ issue.id }}{% else %}Nowe zgłoszenie{% endif %}
+      </h1>
+      <p class="page-subtitle">
+        {% if is_edit %}Zaktualizuj szczegóły i przypisanie zgłoszenia{% else %}Wypełnij formularz, aby utworzyć nowe zgłoszenie{% endif %}
+      </p>
+    </div>
+    <div>
+      <a href="{% if is_edit %}/issues/{{ issue.id }}{% else %}/issues{% endif %}" class="btn btn-secondary">
+        ← Anuluj
+      </a>
+    </div>
+  </div>
+
+  {% if error %}
+  <div class="alert alert-danger">
+    <span>{{ error }}</span>
+  </div>
+  {% endif %}
+
+  <div class="card" style="padding: 1.5rem;">
+    <form action="{% if is_edit %}/issues/{{ issue.id }}/edit{% else %}/issues/new{% endif %}" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="form-group">
+        <label for="title" class="form-label">Tytuł zgłoszenia *</label>
+        <input type="text"
+               id="title"
+               name="title"
+               class="form-input"
+               required
+               placeholder="Krótki, zwięzły opis problemu lub zadania..."
+               value="{{ form_title|default(issue.title if issue else '') }}">
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+        <div class="form-group">
+          <label for="issue_type_id" class="form-label">Typ zgłoszenia *</label>
+          <select id="issue_type_id" name="issue_type_id" class="form-select" required>
+            {% for it in active_types %}
+            <option value="{{ it.id }}"
+              {% if form_type_id == it.id|string or (issue and issue.issue_type_id == it.id) %}selected{% endif %}>
+              {{ it.name }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="assignee_id" class="form-label">Przypisz do (opcjonalnie)</label>
+          <select id="assignee_id" name="assignee_id" class="form-select">
+            <option value="">-- Nieprzypisany --</option>
+            {% for u in active_users %}
+            <option value="{{ u.id }}"
+              {% if form_assignee_id == u.id|string or (issue and issue.assignee_id == u.id) %}selected{% endif %}>
+              {{ u.name }} ({{ u.email }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="tags" class="form-label">Tagi (oddzielone przecinkami)</label>
+        <input type="text"
+               id="tags"
+               name="tags"
+               class="form-input"
+               placeholder="np. frontend, logowanie, auth"
+               value="{{ form_tags|default(current_tags if current_tags is defined else '') }}">
+        <span class="form-hint">Możesz wpisać istniejące tagi lub utworzyć nowe.</span>
+      </div>
+
+      <div class="form-group">
+        <label for="description" class="form-label">Opis (opcjonalnie, wspiera Markdown)</label>
+        <textarea id="description"
+                  name="description"
+                  class="form-textarea"
+                  rows="6"
+                  placeholder="Szczegółowy opis, kroki do odtworzenia błędu, oczekiwany rezultat...">{{ form_description|default(issue.description if issue and issue.description else '') }}</textarea>
+      </div>
+
+      <!-- File Uploads Section -->
+      <div class="form-group" style="margin-top: 1.25rem;">
+        <label for="file-upload" class="form-label">📎 Załącz pliki (opcjonalnie)</label>
+        <input type="file"
+               id="file-upload"
+               name="files"
+               class="form-input"
+               multiple
+               onchange="previewSelectedFiles(this)"
+               style="padding: 0.4rem 0.6rem;">
+        <span class="form-hint">Możesz wybrać wiele plików jednocześnie (obrazy, dokumenty PDF, logi, ZIP). Maks. 10 MB na plik.</span>
+        <div id="selected-files-container" class="file-preview-list"></div>
+      </div>
+
+      <!-- Existing Attachments in Edit Mode -->
+      {% if is_edit and issue and issue.attachments and issue.attachments|length > 0 %}
+      <div class="attachments-section" style="margin-top: 1.5rem; padding-top: 1rem;">
+        <div class="attachments-heading">
+          Aktualnie załączone pliki ({{ issue.attachments|length }})
+        </div>
+        <div class="attachments-grid" style="grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));">
+          {% for att in issue.attachments %}
+          <div id="attachment-{{ att.id }}" class="attachment-card {% if att.is_image %}attachment-card-thumb{% else %}attachment-card-file{% endif %}" style="font-size: 0.75rem;">
+            {% if att.is_image %}
+            <div class="attachment-preview" style="height: 90px;" onclick="openLightbox('/attachments/{{ att.id }}/view', '{{ att.original_filename|escape }}')">
+              <img src="/attachments/{{ att.id }}/thumbnail" alt="{{ att.original_filename }}" class="attachment-thumb-img" loading="lazy">
+            </div>
+            {% else %}
+            <div class="attachment-preview" style="height: 60px;">
+              <span class="file-icon" style="font-size: 1.5rem;">📄</span>
+            </div>
+            {% endif %}
+            <div class="attachment-info">
+              <span class="attachment-filename" title="{{ att.original_filename }}">{{ att.original_filename }}</span>
+              <div class="attachment-meta">
+                <span>{{ att.human_size }}</span>
+                {% if current_user and (current_user.is_admin or current_user.id == att.uploaded_by_id) %}
+                <button type="button"
+                        class="attachment-btn-action attachment-btn-del"
+                        hx-delete="/attachments/{{ att.id }}"
+                        hx-target="#attachment-{{ att.id }}"
+                        hx-swap="outerHTML"
+                        hx-confirm="Czy na pewno chcesz usunąć załącznik '{{ att.original_filename|escape }}'?"
+                        title="Usuń">
+                  🗑️
+                </button>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+        <a href="{% if is_edit %}/issues/{{ issue.id }}{% else %}/issues{% endif %}" class="btn btn-secondary">
+          Anuluj
+        </a>
+        <button type="submit" class="btn btn-primary">
+          {% if is_edit %}Zapisz zmiany{% else %}Utwórz zgłoszenie{% endif %}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function previewSelectedFiles(input) {
+    const container = document.getElementById('selected-files-container');
+    if (!container) return;
+    container.innerHTML = '';
+    
+    if (input.files && input.files.length > 0) {
+      for (let i = 0; i < input.files.length; i++) {
+        const file = input.files[i];
+        const item = document.createElement('div');
+        item.className = 'file-preview-item';
+        
+        const sizeFormatted = file.size < 1024 * 1024 
+          ? (file.size / 1024).toFixed(1) + ' KB' 
+          : (file.size / (1024 * 1024)).toFixed(1) + ' MB';
+        
+        const isImg = file.type.startsWith('image/');
+        const icon = isImg ? '🖼️' : '📄';
+
+        item.innerHTML = `
+          <span>${icon} <strong>${file.name}</strong> (${sizeFormatted})</span>
+          <span style="color: var(--text-muted); font-size: 0.75rem;">Gotowy do wysłania</span>
+        `;
+        container.appendChild(item);
+      }
+    }
+  }
+</script>
+{% endblock %}

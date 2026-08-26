@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+
+{% block title %}#{{ issue.id }} {{ issue.title }} - Issue Tracker{% endblock %}
+
+{% block content %}
+<!-- Issue Header -->
+<div class="page-header">
+  <div class="page-title-group" style="flex: 1;">
+    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.35rem;">
+      <span class="issue-id-col" style="font-size: 1.25rem;">#{{ issue.id }}</span>
+      {% if issue.issue_type.name|lower == 'bug' %}
+      <span class="badge badge-type badge-type-bug">🐛 {{ issue.issue_type.name }}</span>
+      {% elif issue.issue_type.name|lower == 'feature' %}
+      <span class="badge badge-type badge-type-feature">✨ {{ issue.issue_type.name }}</span>
+      {% elif issue.issue_type.name|lower == 'task' %}
+      <span class="badge badge-type badge-type-task">📌 {{ issue.issue_type.name }}</span>
+      {% else %}
+      <span class="badge badge-type">🏷️ {{ issue.issue_type.name }}</span>
+      {% endif %}
+
+      <span id="issue-status-badge">
+        {% if issue.status.value == 'OPEN' %}
+        <span class="badge badge-status-open">● OPEN</span>
+        {% elif issue.status.value == 'IN_PROGRESS' %}
+        <span class="badge badge-status-progress">● IN PROGRESS</span>
+        {% elif issue.status.value == 'CLOSED' %}
+        <span class="badge badge-status-closed">✓ CLOSED</span>
+        {% endif %}
+      </span>
+    </div>
+    <h1 class="page-title">{{ issue.title }}</h1>
+  </div>
+
+  <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+    <a href="/issues" class="btn btn-secondary">
+      ← Lista zgłoszeń
+    </a>
+    {% if can_edit %}
+    <a href="/issues/{{ issue.id }}/edit" class="btn btn-secondary">
+      ✏️ Edytuj zgłoszenie
+    </a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="issue-layout">
+  <!-- Left / Main Column: Description & Comments -->
+  <div>
+    <!-- Issue Description Card -->
+    <div class="card" style="margin-bottom: 2rem;">
+      <div class="card-header">
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+          <div class="user-avatar" style="width: 22px; height: 22px; font-size: 0.75rem;">
+            {{ issue.reporter.name[:1]|upper }}
+          </div>
+          <strong>{{ issue.reporter.name }}</strong>
+          <span style="color: var(--text-muted); font-size: 0.8125rem;">
+            zgłosił(a) {{ issue.created_at.strftime('%Y-%m-%d %H:%M') }}
+          </span>
+        </div>
+      </div>
+      <div class="card-body">
+        {% if issue.description %}
+        <div class="markdown-body">
+          {{ issue.description|safe_markdown|safe }}
+        </div>
+        {% else %}
+        <p style="color: var(--text-muted); font-style: italic;">Brak opisu dla tego zgłoszenia.</p>
+        {% endif %}
+
+        {% if issue.attachments and issue.attachments|length > 0 %}
+        <div class="attachments-section">
+          <div class="attachments-heading">
+            📎 Załączniki ({{ issue.attachments|length }})
+          </div>
+          <div class="attachments-grid">
+            {% for att in issue.attachments %}
+            <div id="attachment-{{ att.id }}" class="attachment-card {% if att.is_image %}attachment-card-thumb{% else %}attachment-card-file{% endif %}">
+              {% if att.is_image %}
+              <div class="attachment-preview" onclick="openLightbox('/attachments/{{ att.id }}/view', '{{ att.original_filename|escape }}')" title="Kliknij, aby powiększyć">
+                <img src="/attachments/{{ att.id }}/thumbnail" alt="{{ att.original_filename }}" class="attachment-thumb-img" loading="lazy">
+              </div>
+              {% else %}
+              <div class="attachment-preview">
+                <span class="file-icon">
+                  {% if att.original_filename.endswith('.pdf') %}📄
+                  {% elif att.original_filename.endswith('.zip') or att.original_filename.endswith('.tar') or att.original_filename.endswith('.gz') %}📦
+                  {% elif att.original_filename.endswith('.csv') or att.original_filename.endswith('.xlsx') %}📑
+                  {% elif att.original_filename.endswith('.txt') or att.original_filename.endswith('.log') %}📝
+                  {% else %}📁{% endif %}
+                </span>
+              </div>
+              {% endif %}
+              <div class="attachment-info">
+                <a href="/attachments/{{ att.id }}/download" class="attachment-filename" title="{{ att.original_filename }}">
+                  {{ att.original_filename }}
+                </a>
+                <div class="attachment-meta">
+                  <span>{{ att.human_size }}</span>
+                  <div class="attachment-actions">
+                    <a href="/attachments/{{ att.id }}/download" class="attachment-btn-action" title="Pobierz">
+                      ⬇️
+                    </a>
+                    {% if current_user and (current_user.is_admin or current_user.id == att.uploaded_by_id) %}
+                    <button class="attachment-btn-action attachment-btn-del"
+                            hx-delete="/attachments/{{ att.id }}"
+                            hx-target="#attachment-{{ att.id }}"
+                            hx-swap="outerHTML"
+                            hx-confirm="Czy na pewno chcesz usunąć załącznik '{{ att.original_filename|escape }}'?"
+                            title="Usuń">
+                      🗑️
+                    </button>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Comments Section -->
+    <div>
+      <h2 style="font-size: 1.125rem; font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+        💬 Komentarze (<span id="comment-count">{{ issue.comments|length }}</span>)
+      </h2>
+
+      <!-- Comments List -->
+      <div id="comments-list">
+        {% for comment in issue.comments %}
+          {% include "issues/_comment_item.html" %}
+        {% endfor %}
+      </div>
+
+      <!-- Add Comment Card -->
+      <div class="card" style="margin-top: 1.5rem;">
+        <div class="card-header">
+          <span style="font-weight: 600; font-size: 0.875rem;">Dodaj komentarz</span>
+        </div>
+        <div class="card-body">
+          <form hx-post="/issues/{{ issue.id }}/comments"
+                hx-encoding="multipart/form-data"
+                hx-target="#comments-list"
+                hx-swap="beforeend"
+                hx-on::after-request="if(event.detail.successful) { this.reset(); const c = document.getElementById('comment-count'); if(c) c.textContent = parseInt(c.textContent||'0')+1; }">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="form-group">
+              <textarea name="content"
+                        class="form-textarea"
+                        rows="4"
+                        placeholder="Napisz komentarz... (wspiera formatowanie Markdown)"
+                        required></textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label">📎 Załącz pliki (opcjonalnie)</label>
+              <input type="file" name="files" class="form-input" multiple style="padding: 0.35rem 0.5rem; font-size: 0.8125rem;">
+            </div>
+            <div style="display: flex; justify-content: flex-end;">
+              <button type="submit" class="btn btn-primary">
+                Dodaj komentarz
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right / Sidebar Column: Metadata & Controls -->
+  <aside class="sidebar-box">
+    <!-- Status Control -->
+    <div class="meta-item">
+      <span class="meta-label">Status</span>
+      {% if can_edit %}
+      <form action="/issues/{{ issue.id }}/status" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <select name="status" class="form-select" onchange="this.form.submit()">
+          <option value="OPEN" {% if issue.status.value == 'OPEN' %}selected{% endif %}>OPEN</option>
+          <option value="IN_PROGRESS" {% if issue.status.value == 'IN_PROGRESS' %}selected{% endif %}>IN PROGRESS</option>
+          <option value="CLOSED" {% if issue.status.value == 'CLOSED' %}selected{% endif %}>CLOSED</option>
+        </select>
+      </form>
+      {% else %}
+      <div class="meta-value">
+        {% if issue.status.value == 'OPEN' %}
+        <span class="badge badge-status-open">● OPEN</span>
+        {% elif issue.status.value == 'IN_PROGRESS' %}
+        <span class="badge badge-status-progress">● IN PROGRESS</span>
+        {% elif issue.status.value == 'CLOSED' %}
+        <span class="badge badge-status-closed">✓ CLOSED</span>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Quick Close / Reopen button -->
+    {% if can_edit %}
+    <div>
+      {% if issue.status.value != 'CLOSED' %}
+      <form action="/issues/{{ issue.id }}/status" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="status" value="CLOSED">
+        <button type="submit" class="btn btn-secondary btn-sm" style="width: 100%;">
+          ✓ Zamknij zgłoszenie
+        </button>
+      </form>
+      {% else %}
+      <form action="/issues/{{ issue.id }}/status" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="status" value="OPEN">
+        <button type="submit" class="btn btn-secondary btn-sm" style="width: 100%;">
+          ↺ Otwórz ponownie
+        </button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <hr style="border: 0; border-top: 1px solid var(--border-color);">
+
+    <!-- Assignee -->
+    <div class="meta-item">
+      <span class="meta-label">Przypisany</span>
+      {% if can_edit %}
+      <form action="/issues/{{ issue.id }}/assignee" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <select name="assignee_id" class="form-select" onchange="this.form.submit()">
+          <option value="">-- Nieprzypisany --</option>
+          {% for u in active_users %}
+          <option value="{{ u.id }}" {% if issue.assignee_id == u.id %}selected{% endif %}>
+            {{ u.name }}
+          </option>
+          {% endfor %}
+        </select>
+      </form>
+      {% else %}
+      <div class="meta-value">
+        {% if issue.assignee %}{{ issue.assignee.name }}{% else %}<span style="color: var(--text-muted); font-style: italic;">Nieprzypisany</span>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Reporter -->
+    <div class="meta-item">
+      <span class="meta-label">Zgłaszający</span>
+      <div class="meta-value">{{ issue.reporter.name }} ({{ issue.reporter.email }})</div>
+    </div>
+
+    <!-- Tags -->
+    <div class="meta-item">
+      <span class="meta-label">Tagi</span>
+      <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+        {% if issue.tags %}
+          {% for tag in issue.tags %}
+          <span class="tag-pill">#{{ tag.name }}</span>
+          {% endfor %}
+        {% else %}
+          <span style="color: var(--text-muted); font-size: 0.8125rem; font-style: italic;">Brak tagów</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Timestamps -->
+    <div class="meta-item">
+      <span class="meta-label">Utworzono</span>
+      <div class="meta-value" style="font-size: 0.8125rem;">{{ issue.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+    </div>
+
+    <div class="meta-item">
+      <span class="meta-label">Ostatnia zmiana</span>
+      <div class="meta-value" style="font-size: 0.8125rem;">{{ issue.updated_at.strftime('%Y-%m-%d %H:%M') }}</div>
+    </div>
+
+    {% if issue.closed_at %}
+    <div class="meta-item">
+      <span class="meta-label">Zamknięto</span>
+      <div class="meta-value" style="font-size: 0.8125rem; color: var(--success-text);">
+        {{ issue.closed_at.strftime('%Y-%m-%d %H:%M') }}
+      </div>
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

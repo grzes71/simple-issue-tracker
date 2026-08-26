@@ -1,0 +1,105 @@
+<div class="card">
+  <div class="table-container">
+    <table class="issue-table">
+      <thead>
+        <tr>
+          <th style="width: 80px;">ID</th>
+          <th>Tytuł</th>
+          <th style="width: 120px;">Typ</th>
+          <th style="width: 130px;">Status</th>
+          <th style="width: 160px;">Zgłaszający</th>
+          <th style="width: 160px;">Przypisany</th>
+          <th style="width: 140px;">Utworzono</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if issues and issues|length > 0 %}
+          {% for issue in issues %}
+          <tr class="issue-row">
+            <td class="issue-id-col">#{{ issue.id }}</td>
+            <td>
+              <a href="/issues/{{ issue.id }}" class="issue-title-link">
+                {{ issue.title }}
+              </a>
+              {% if issue.tags %}
+              <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.35rem;">
+                {% for tag in issue.tags %}
+                <span class="tag-pill">#{{ tag.name }}</span>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </td>
+            <td>
+              {% if issue.issue_type.name|lower == 'bug' %}
+              <span class="badge badge-type badge-type-bug">🐛 {{ issue.issue_type.name }}</span>
+              {% elif issue.issue_type.name|lower == 'feature' %}
+              <span class="badge badge-type badge-type-feature">✨ {{ issue.issue_type.name }}</span>
+              {% elif issue.issue_type.name|lower == 'task' %}
+              <span class="badge badge-type badge-type-task">📌 {{ issue.issue_type.name }}</span>
+              {% else %}
+              <span class="badge badge-type">🏷️ {{ issue.issue_type.name }}</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if issue.status.value == 'OPEN' %}
+              <span class="badge badge-status-open">● OPEN</span>
+              {% elif issue.status.value == 'IN_PROGRESS' %}
+              <span class="badge badge-status-progress">● IN PROGRESS</span>
+              {% elif issue.status.value == 'CLOSED' %}
+              <span class="badge badge-status-closed">✓ CLOSED</span>
+              {% endif %}
+            </td>
+            <td>
+              <span style="font-size: 0.8125rem; color: var(--text-main);">{{ issue.reporter.name }}</span>
+            </td>
+            <td>
+              {% if issue.assignee %}
+              <span style="font-size: 0.8125rem; color: var(--text-main);">{{ issue.assignee.name }}</span>
+              {% else %}
+              <span style="font-size: 0.8125rem; color: var(--text-muted); font-style: italic;">Nieprzypisany</span>
+              {% endif %}
+            </td>
+            <td style="font-size: 0.8125rem; color: var(--text-muted);">
+              {{ issue.created_at.strftime('%Y-%m-%d %H:%M') }}
+            </td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="7" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted);">
+              <div style="font-size: 2rem; margin-bottom: 0.5rem;">🔍</div>
+              <div style="font-weight: 600; font-size: 1rem; color: var(--text-main); margin-bottom: 0.25rem;">Brak zgłoszeń spełniających kryteria</div>
+              <p style="font-size: 0.875rem;">Spróbuj zmienić parametry wyszukiwania lub filtry.</p>
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if total_pages > 1 %}
+<div class="pagination">
+  {% if current_page > 1 %}
+  <button class="btn btn-secondary btn-sm"
+          hx-get="/issues/table?page={{ current_page - 1 }}&search={{ search|default('') }}&status={{ status|default('') }}&type_id={{ type_id|default('') }}&tag_id={{ tag_id|default('') }}&assignee_id={{ assignee_id|default('') }}&reporter_id={{ reporter_id|default('') }}"
+          hx-target="#issue-table-wrapper"
+          hx-push-url="false">
+    ← Poprzednia
+  </button>
+  {% endif %}
+
+  <span class="page-info">
+    Strona <strong>{{ current_page }}</strong> z <strong>{{ total_pages }}</strong> (łącznie {{ total_count }} zgłoszeń)
+  </span>
+
+  {% if current_page < total_pages %}
+  <button class="btn btn-secondary btn-sm"
+          hx-get="/issues/table?page={{ current_page + 1 }}&search={{ search|default('') }}&status={{ status|default('') }}&type_id={{ type_id|default('') }}&tag_id={{ tag_id|default('') }}&assignee_id={{ assignee_id|default('') }}&reporter_id={{ reporter_id|default('') }}"
+          hx-target="#issue-table-wrapper"
+          hx-push-url="false">
+    Następna →
+  </button>
+  {% endif %}
+</div>
+{% endif %}
