@@ -22,11 +22,7 @@ class IssueService:
             return False
         if user.role == UserRole.ADMIN:
             return True
-        if issue.reporter_id == user.id:
-            return True
-        if issue.assignee_id == user.id:
-            return True
-        return False
+        return issue.reporter_id == user.id
 
     @staticmethod
     async def get_by_id(session: AsyncSession, issue_id: int) -> Optional[Issue]:
@@ -120,19 +116,26 @@ class IssueService:
         if issue.issue_type_id != issue_type_id and not issue_type.is_active:
             raise IssueServiceException("Nie można zmienić typu na nieaktywny.")
 
-        if assignee_id:
-            assignee_res = await session.execute(select(User).where(User.id == assignee_id))
-            assignee = assignee_res.scalars().first()
-            if not assignee or not assignee.is_active:
-                raise IssueServiceException("Przypisany użytkownik nie istnieje lub jest nieaktywny.")
-
         tags = await TagService.get_or_create_tags(session, raw_tags)
 
         issue.title = clean_title
         issue.description = description.strip() if description else None
         issue.issue_type_id = issue_type_id
-        issue.assignee_id = assignee_id if assignee_id else None
         issue.tags = tags
+
+        # Only admins are allowed to modify assignee during issue edit
+        if current_user.role == UserRole.ADMIN:
+            if assignee_id:
+                assignee_res = await session.execute(select(User).where(User.id == assignee_id))
+                assignee = assignee_res.scalars().first()
+                if not assignee or not assignee.is_active:
+                    raise IssueServiceException("Przypisany użytkownik nie istnieje lub jest nieaktywny.")
+                issue.assignee_id = assignee_id
+            else:
+                issue.assignee_id = None
+        # For non-admin reporter, assignee_id remains untouched
+
+        # reporter_id, created_at, status, closed_at are preserved
         issue.updated_at = datetime.now(timezone.utc)
 
         await session.commit()
@@ -187,7 +190,7 @@ class IssueService:
         if not issue:
             raise IssueServiceException("Zgłoszenie nie istnieje.")
 
-        if not IssueService.can_edit(current_user, issue):
+        if current_user.role != UserRole.ADMIN:
             raise IssueServiceException("Brak uprawnień do zmiany osoby przypisanej.")
 
         if assignee_id:

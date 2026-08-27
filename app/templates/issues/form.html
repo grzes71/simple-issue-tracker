@@ -56,6 +56,7 @@
           </select>
         </div>
 
+        {% if current_user.is_admin or not is_edit %}
         <div class="form-group">
           <label for="assignee_id" class="form-label">Przypisz do (opcjonalnie)</label>
           <select id="assignee_id" name="assignee_id" class="form-select">
@@ -68,6 +69,13 @@
             {% endfor %}
           </select>
         </div>
+        {% else %}
+        <div class="form-group">
+          <label class="form-label">Przypisana osoba</label>
+          <input type="text" class="form-input" disabled value="{% if issue and issue.assignee %}{{ issue.assignee.name }} ({{ issue.assignee.email }}){% else %}-- Nieprzypisany --{% endif %}" style="background-color: var(--bg-subtle); cursor: not-allowed;">
+          <span class="form-hint">Tylko administrator ma uprawnienia do zmiany przypisania.</span>
+        </div>
+        {% endif %}
       </div>
 
       <div class="form-group">

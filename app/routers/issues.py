@@ -256,19 +256,51 @@ async def edit_issue_form(
 async def edit_issue_post(
     request: Request,
     issue_id: int,
-    title: str = Form(...),
-    issue_type_id: int = Form(...),
-    description: Optional[str] = Form(None),
-    assignee_id: Optional[str] = Form(None),
-    tags: Optional[str] = Form(None),
-    files: List[UploadFile] = File(default=[]),
     current_user: User = Depends(get_current_active_user),
     _csrf: bool = Depends(verify_csrf_dependency),
     db: AsyncSession = Depends(get_db)
 ):
-    parsed_assignee = int(assignee_id) if assignee_id and assignee_id.strip() else None
+    issue = await IssueService.get_by_id(db, issue_id)
+    if not issue:
+        raise HTTPException(status_code=404, detail="Zgłoszenie nie istnieje.")
+
+    if not IssueService.can_edit(current_user, issue):
+        raise HTTPException(status_code=403, detail="Brak uprawnień do edycji tego zgłoszenia.")
+
+    content_type = request.headers.get("content-type", "")
+    is_json = "application/json" in content_type
+
+    if is_json:
+        try:
+            body = await request.json()
+            title = body.get("title", "")
+            issue_type_id = int(body.get("issue_type_id", issue.issue_type_id))
+            description = body.get("description")
+            assignee_id_val = body.get("assignee_id")
+            parsed_assignee = int(assignee_id_val) if assignee_id_val is not None and str(assignee_id_val).strip() != "" else None
+            tags = body.get("tags")
+            files = []
+        except Exception:
+            raise HTTPException(status_code=400, detail="Nieprawidłowy format danych JSON.")
+    else:
+        form = await request.form()
+        title = str(form.get("title", ""))
+        try:
+            issue_type_id = int(form.get("issue_type_id", issue.issue_type_id))
+        except (ValueError, TypeError):
+            issue_type_id = issue.issue_type_id
+        description = form.get("description")
+        if description is not None:
+            description = str(description)
+        assignee_id_str = form.get("assignee_id")
+        parsed_assignee = int(assignee_id_str) if assignee_id_str and str(assignee_id_str).strip() else None
+        tags = form.get("tags")
+        if tags is not None:
+            tags = str(tags)
+        files = form.getlist("files") if "files" in form else []
+
     try:
-        await IssueService.update_issue(
+        updated_issue = await IssueService.update_issue(
             db,
             issue_id=issue_id,
             current_user=current_user,
@@ -279,12 +311,31 @@ async def edit_issue_post(
             raw_tags=tags
         )
         if files:
-            await AttachmentService.upload_for_issue(db, issue_id, files, current_user)
+            valid_files = [f for f in files if isinstance(f, UploadFile) and f.filename]
+            if valid_files:
+                await AttachmentService.upload_for_issue(db, issue_id, valid_files, current_user)
+
+        if is_json:
+            return {
+                "id": updated_issue.id,
+                "title": updated_issue.title,
+                "description": updated_issue.description,
+                "issue_type_id": updated_issue.issue_type_id,
+                "status": updated_issue.status.value,
+                "reporter_id": updated_issue.reporter_id,
+                "assignee_id": updated_issue.assignee_id,
+                "created_at": updated_issue.created_at.isoformat(),
+                "updated_at": updated_issue.updated_at.isoformat()
+            }
 
         return RedirectResponse(url=f"/issues/{issue_id}", status_code=status.HTTP_302_FOUND)
     except (IssueServiceException, AttachmentServiceException) as exc:
-        issue = await IssueService.get_by_id(db, issue_id)
+        if is_json:
+            raise HTTPException(status_code=400, detail=str(exc))
+
         active_types = await IssueTypeService.list_active(db)
+        if issue.issue_type and issue.issue_type not in active_types:
+            active_types = list(active_types) + [issue.issue_type]
         active_users = await UserService.list_active(db)
         templates = request.app.state.templates
         return templates.TemplateResponse(
@@ -302,7 +353,7 @@ async def edit_issue_post(
                 "form_title": title,
                 "form_type_id": str(issue_type_id),
                 "form_description": description,
-                "form_assignee_id": assignee_id,
+                "form_assignee_id": str(parsed_assignee) if parsed_assignee else "",
                 "form_tags": tags
             },
             status_code=status.HTTP_400_BAD_REQUEST
