@@ -14,12 +14,13 @@ BASE_DIR = Path(__file__).resolve().parent
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: ensure tables exist and seed initial data
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    
-    async with AsyncSessionLocal() as session:
-        await init_db(session)
+    # Startup: seed initial data (database schema is managed solely by Alembic migrations)
+    try:
+        async with AsyncSessionLocal() as session:
+            await init_db(session)
+    except Exception as exc:
+        import logging
+        logging.getLogger("uvicorn.error").warning("Database init_db skipped (pending migrations or unavailable): %s", exc)
         
     yield
     # Shutdown: dispose engine

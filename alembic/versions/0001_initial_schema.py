@@ -110,5 +110,8 @@ def downgrade() -> None:
     op.drop_table('tags')
     op.drop_table('issue_types')
     op.drop_table('users')
-    op.execute('DROP TYPE IF EXISTS user_role')
-    op.execute('DROP TYPE IF EXISTS issue_status')
+    
+    bind = op.get_bind()
+    if bind.dialect.name == 'postgresql':
+        op.execute('DROP TYPE IF EXISTS user_role')
+        op.execute('DROP TYPE IF EXISTS issue_status')

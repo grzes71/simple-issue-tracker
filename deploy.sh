@@ -16,11 +16,14 @@ fi
 echo ">>> [2/4] Pulling latest images & building app container..."
 docker compose build app
 
-echo ">>> [3/4] Starting PostgreSQL, App and Caddy..."
-docker compose up -d
+echo ">>> [3/5] Starting PostgreSQL database..."
+docker compose up -d postgres
 
-echo ">>> [4/4] Running Alembic database migrations..."
-docker compose exec -T app alembic upgrade head
+echo ">>> [4/5] Running Alembic database migrations..."
+docker compose run --rm app alembic upgrade head
+
+echo ">>> [5/5] Starting Application and Caddy..."
+docker compose up -d
 
 echo "=========================================================="
 echo " Deployment completed successfully!"

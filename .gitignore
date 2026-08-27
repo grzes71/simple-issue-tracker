@@ -19,3 +19,6 @@ backups/
 .vscode/
 .idea/
 *.swp
+
+# Data
+data/*

@@ -14,8 +14,10 @@ from app.models import Base
 # access to the values within the .ini file in use.
 config = context.config
 
-# Overwrite sqlalchemy.url with the app's settings
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# Overwrite sqlalchemy.url with the app's settings if not explicitly provided or is default placeholder
+db_url = config.get_main_option("sqlalchemy.url")
+if not db_url or "driver://user:pass@localhost/dbname" in db_url:
+    config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 
 # Interpret the config file for Python logging.
 if config.config_file_name is not None:
