@@ -23,8 +23,6 @@ services:
       dockerfile: Dockerfile
     container_name: issue_tracker_app
     restart: unless-stopped
-    ports:
-      - "8080:8000" # <-- Mapowanie: Host 8080 -> Kontener 8000
     depends_on:
       postgres:
         condition: service_healthy
