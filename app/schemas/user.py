@@ -8,7 +8,7 @@ class UserBase(BaseModel):
     role: UserRole = UserRole.USER
 
 class UserCreate(UserBase):
-    password: str = Field(min_length=6)
+    password: str = Field(min_length=12)
 
 class UserResponse(UserBase):
     id: int
@@ -18,3 +18,12 @@ class UserResponse(UserBase):
 
     class Config:
         from_attributes = True
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=12)
+    confirm_password: str = Field(min_length=12)
+
+class PasswordChangeResponse(BaseModel):
+    status: str = "ok"
+    message: str = "Hasło zostało pomyślnie zmienione."

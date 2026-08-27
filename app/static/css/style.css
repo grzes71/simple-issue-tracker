@@ -218,6 +218,15 @@ body {
   border-radius: var(--radius-full);
   font-size: 0.8125rem;
   font-weight: 500;
+  color: var(--text-main);
+  text-decoration: none;
+  transition: var(--transition);
+}
+
+a.user-badge:hover, a.user-badge.active {
+  border-color: var(--border-focus);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .user-avatar {

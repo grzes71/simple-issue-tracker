@@ -105,3 +105,38 @@ class UserService:
         await session.commit()
         await session.refresh(user)
         return user
+
+    @staticmethod
+    async def change_password(
+        session: AsyncSession,
+        user: User,
+        current_password: str,
+        new_password: str,
+        confirm_password: str
+    ) -> User:
+        if not user or not user.is_active:
+            raise UserServiceException("Nieaktywny użytkownik nie może zmienić hasła.")
+
+        if not current_password:
+            raise UserServiceException("Aktualne hasło jest wymagane.")
+
+        if not verify_password(current_password, user.password_hash):
+            raise UserServiceException("Aktualne hasło jest nieprawidłowe.")
+
+        if not new_password:
+            raise UserServiceException("Nowe hasło nie może być puste.")
+
+        if len(new_password) < 12:
+            raise UserServiceException("Nowe hasło musi mieć co najmniej 12 znaków.")
+
+        if new_password != confirm_password:
+            raise UserServiceException("Nowe hasło i jego potwierdzenie nie są identyczne.")
+
+        if verify_password(new_password, user.password_hash):
+            raise UserServiceException("Nowe hasło musi różnić się od dotychczasowego hasła.")
+
+        user.password_hash = hash_password(new_password)
+        await session.commit()
+        await session.refresh(user)
+        return user
+
