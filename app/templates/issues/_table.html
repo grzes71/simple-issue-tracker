@@ -82,7 +82,7 @@
 <div class="pagination">
   {% if current_page > 1 %}
   <button class="btn btn-secondary btn-sm"
-          hx-get="/issues/table?page={{ current_page - 1 }}&search={{ search|default('') }}&status={{ status|default('') }}&type_id={{ type_id|default('') }}&tag_id={{ tag_id|default('') }}&assignee_id={{ assignee_id|default('') }}&reporter_id={{ reporter_id|default('') }}"
+          hx-get="/issues/table?page={{ current_page - 1 }}{% if search %}&search={{ search }}{% endif %}{% if status %}&status={{ status }}{% endif %}{% if type_id %}&type_id={{ type_id }}{% endif %}{% if tag_id %}&tag_id={{ tag_id }}{% endif %}{% if assignee_id %}&assignee_id={{ assignee_id }}{% endif %}{% if reporter_id %}&reporter_id={{ reporter_id }}{% endif %}"
           hx-target="#issue-table-wrapper"
           hx-push-url="false">
     ← Poprzednia
@@ -95,7 +95,7 @@
 
   {% if current_page < total_pages %}
   <button class="btn btn-secondary btn-sm"
-          hx-get="/issues/table?page={{ current_page + 1 }}&search={{ search|default('') }}&status={{ status|default('') }}&type_id={{ type_id|default('') }}&tag_id={{ tag_id|default('') }}&assignee_id={{ assignee_id|default('') }}&reporter_id={{ reporter_id|default('') }}"
+          hx-get="/issues/table?page={{ current_page + 1 }}{% if search %}&search={{ search }}{% endif %}{% if status %}&status={{ status }}{% endif %}{% if type_id %}&type_id={{ type_id }}{% endif %}{% if tag_id %}&tag_id={{ tag_id }}{% endif %}{% if assignee_id %}&assignee_id={{ assignee_id }}{% endif %}{% if reporter_id %}&reporter_id={{ reporter_id }}{% endif %}"
           hx-target="#issue-table-wrapper"
           hx-push-url="false">
     Następna →

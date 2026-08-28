@@ -1,11 +1,18 @@
 import pytest
+from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user import User
 from app.services.issue_service import IssueService
 from app.models.issue import IssueStatus
+from app.core.security import create_session_token
+from app.core.config import settings
+
+def set_auth_cookie(client: AsyncClient, user: User):
+    token = create_session_token({"user_id": user.id})
+    client.cookies.set(settings.SESSION_COOKIE_NAME, token)
 
 @pytest.mark.asyncio
-async def test_multi_criteria_filtering(
+async def test_multi_criteria_filtering_service(
     test_db: AsyncSession,
     regular_user: User,
     admin_user: User
@@ -78,8 +85,168 @@ async def test_multi_criteria_filtering(
     assert count == 1
     assert items[0].id == i1.id
 
-    # Test 8: Pagination
+    # Test 8: Empty/whitespace search is ignored
+    items_empty, count_empty, _ = await IssueService.list_issues(test_db, search="   ")
+    assert count_empty == 3
+
+    # Test 9: Pagination
     items_p1, count_p, total_pages = await IssueService.list_issues(test_db, page=1, page_size=2)
     assert count_p == 3
     assert total_pages == 2
     assert len(items_p1) == 2
+
+
+@pytest.mark.asyncio
+async def test_issues_table_endpoint_filtering_and_pagination(
+    client: AsyncClient,
+    test_db: AsyncSession,
+    regular_user: User,
+    admin_user: User
+):
+    set_auth_cookie(client, regular_user)
+
+    # Create issues
+    i1 = await IssueService.create_issue(
+        test_db,
+        title="Błąd autoryzacji sesji",
+        description="Opis błędu",
+        issue_type_id=1,
+        reporter=regular_user,
+        assignee_id=None,
+        raw_tags="security, auth"
+    )
+    i2 = await IssueService.create_issue(
+        test_db,
+        title="Nowy widok raportów",
+        description="Opis funkcji",
+        issue_type_id=2,
+        reporter=admin_user,
+        assignee_id=regular_user.id,
+        raw_tags="reports"
+    )
+    i3 = await IssueService.create_issue(
+        test_db,
+        title="Poprawa nawigacji",
+        description="Menu górne",
+        issue_type_id=1,
+        reporter=regular_user,
+        assignee_id=regular_user.id,
+        raw_tags="frontend"
+    )
+    await IssueService.update_status(test_db, i3.id, IssueStatus.CLOSED, admin_user)
+
+    # 1. /issues/table with no filters
+    res = await client.get("/issues/table")
+    assert res.status_code == 200
+    assert "Błąd autoryzacji sesji" in res.text
+    assert "Nowy widok raportów" in res.text
+    assert "Poprawa nawigacji" in res.text
+
+    # 2. /issues/table?status=OPEN
+    res = await client.get("/issues/table?status=OPEN")
+    assert res.status_code == 200
+    assert "Błąd autoryzacji sesji" in res.text
+    assert "Nowy widok raportów" in res.text
+    assert "Poprawa nawigacji" not in res.text
+
+    # 3. /issues/table?type_id=1
+    res = await client.get("/issues/table?type_id=1")
+    assert res.status_code == 200
+    assert "Błąd autoryzacji sesji" in res.text
+    assert "Poprawa nawigacji" in res.text
+    assert "Nowy widok raportów" not in res.text
+
+    # 4. /issues/table?tag_id=<valid id>
+    tag_id = i1.tags[0].id
+    res = await client.get(f"/issues/table?tag_id={tag_id}")
+    assert res.status_code == 200
+    assert "Błąd autoryzacji sesji" in res.text
+    assert "Nowy widok raportów" not in res.text
+
+    # 5. /issues/table?assignee_id=<valid id>
+    res = await client.get(f"/issues/table?assignee_id={regular_user.id}")
+    assert res.status_code == 200
+    assert "Nowy widok raportów" in res.text
+    assert "Poprawa nawigacji" in res.text
+    assert "Błąd autoryzacji sesji" not in res.text
+
+    # 6. /issues/table?assignee_id=-1 (unassigned)
+    res = await client.get("/issues/table?assignee_id=-1")
+    assert res.status_code == 200
+    assert "Błąd autoryzacji sesji" in res.text
+    assert "Nowy widok raportów" not in res.text
+    assert "Poprawa nawigacji" not in res.text
+
+    # 7. /issues/table?reporter_id=<valid id>
+    res = await client.get(f"/issues/table?reporter_id={admin_user.id}")
+    assert res.status_code == 200
+    assert "Nowy widok raportów" in res.text
+    assert "Błąd autoryzacji sesji" not in res.text
+
+    # 8. search works
+    res = await client.get("/issues/table?search=nawigacji")
+    assert res.status_code == 200
+    assert "Poprawa nawigacji" in res.text
+    assert "Nowy widok raportów" not in res.text
+
+    # 9. combinations of filters with AND semantics
+    res = await client.get(f"/issues/table?status=OPEN&type_id=1&assignee_id=-1")
+    assert res.status_code == 200
+    assert "Błąd autoryzacji sesji" in res.text
+    assert "Nowy widok raportów" not in res.text
+    assert "Poprawa nawigacji" not in res.text
+
+
+@pytest.mark.asyncio
+async def test_no_none_rendered_in_templates(
+    client: AsyncClient,
+    test_db: AsyncSession,
+    regular_user: User
+):
+    set_auth_cookie(client, regular_user)
+
+    # GET /issues with no query parameters
+    res = await client.get("/issues")
+    assert res.status_code == 200
+    assert 'value="None"' not in res.text
+    assert 'value=""' in res.text
+
+    # GET /issues/table with no query parameters
+    res_tbl = await client.get("/issues/table")
+    assert res_tbl.status_code == 200
+    assert "search=None" not in res_tbl.text
+
+
+@pytest.mark.asyncio
+async def test_pagination_preserves_filters_and_omits_empty_params(
+    client: AsyncClient,
+    test_db: AsyncSession,
+    regular_user: User
+):
+    set_auth_cookie(client, regular_user)
+
+    # Create 25 issues with status OPEN and type_id=1 to trigger pagination (> 20 items)
+    for idx in range(1, 26):
+        await IssueService.create_issue(
+            test_db,
+            title=f"Bug testowy {idx}",
+            issue_type_id=1,
+            reporter=regular_user
+        )
+
+    # Request page 1 with status=OPEN and type_id=1
+    res = await client.get("/issues/table?status=OPEN&type_id=1")
+    assert res.status_code == 200
+    assert "Strona <strong>1</strong> z <strong>2</strong>" in res.text
+
+    # Verify pagination button contains active filters
+    assert "status=OPEN" in res.text
+    assert "type_id=1" in res.text
+    assert "page=2" in res.text
+
+    # Verify empty filters are omitted from pagination links
+    assert "tag_id=" not in res.text
+    assert "assignee_id=" not in res.text
+    assert "reporter_id=" not in res.text
+    assert "search=" not in res.text
+

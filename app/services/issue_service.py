@@ -224,7 +224,7 @@ class IssueService:
         """
         conditions = []
 
-        if search:
+        if search and search.strip():
             search_term = f"%{search.strip()}%"
             conditions.append(
                 or_(
@@ -233,26 +233,26 @@ class IssueService:
                 )
             )
 
-        if status:
+        if status and status.strip():
             try:
-                status_enum = IssueStatus(status.upper())
+                status_enum = IssueStatus(status.strip().upper())
                 conditions.append(Issue.status == status_enum)
             except ValueError:
                 pass
 
-        if type_id:
+        if type_id is not None and type_id > 0:
             conditions.append(Issue.issue_type_id == type_id)
 
-        if assignee_id:
+        if assignee_id is not None:
             if assignee_id == -1:  # -1 represents unassigned
                 conditions.append(Issue.assignee_id.is_(None))
-            else:
+            elif assignee_id > 0:
                 conditions.append(Issue.assignee_id == assignee_id)
 
-        if reporter_id:
+        if reporter_id is not None and reporter_id > 0:
             conditions.append(Issue.reporter_id == reporter_id)
 
-        if tag_id:
+        if tag_id is not None and tag_id > 0:
             conditions.append(
                 Issue.id.in_(
                     select(issue_tags.c.issue_id).where(issue_tags.c.tag_id == tag_id)

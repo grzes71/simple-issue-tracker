@@ -20,8 +20,9 @@
   <form id="filter-form"
         hx-get="/issues/table"
         hx-target="#issue-table-wrapper"
-        hx-trigger="change, keyup changed delay:300ms from:#search-input"
-        hx-indicator="#loading-indicator">
+        hx-trigger="submit, change from:select, input delay:300ms changed from:#search-input"
+        hx-indicator="#loading-indicator"
+        hx-on::config-request="for (const key in event.detail.parameters) { const val = event.detail.parameters[key]; if (val === '' || val === null || val === undefined || (typeof val === 'string' && val.trim() === '')) delete event.detail.parameters[key]; }">
     <div class="filter-grid">
       <!-- Search Input -->
       <div>
@@ -30,7 +31,7 @@
                name="search"
                class="form-input"
                placeholder="🔍 Szukaj w tytule i opisie..."
-               value="{{ search|default('') }}">
+               value="{{ search|default('', true) }}">
       </div>
 
       <!-- Status Filter -->
