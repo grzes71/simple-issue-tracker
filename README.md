@@ -68,7 +68,7 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
   OPEN ↔ IN_PROGRESS ↔ CLOSED
   ```
 - Automatyczne rejestrowanie i czyszczenie daty zamknięcia (`closed_at`).
-- Uprawnienia do edycji zgłoszenia: **Zgłaszający (Reporter)**, **Przypisany (Assignee)** oraz **Administrator**.
+- Uprawnienia: edycję (tytuł, opis, typ, tagi) ma **Zgłaszający (Reporter)** i **Administrator**; status może zmieniać także **Przypisany (Assignee)**; osobę przypisaną zmienia tylko Administrator.
 
 ### 2. Wielokryterialne Filtrowanie i Wyszukiwanie
 - Dynamiczna wyszukiwarka pełnotekstowa (przeszukuje tytuł i opis z debouncingiem w czasie rzeczywistym).

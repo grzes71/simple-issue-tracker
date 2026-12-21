@@ -87,7 +87,7 @@ app/
 ### B. Kontrola Dostępu (RBAC & Uprawnienia Kontekstowe)
 - **Administrator (`admin`)**: Pełny dostęp do zarządzania użytkownikami, typami zgłoszeń, moderacji komentarzy oraz edycji dowolnych issue.
 - **Zwykły użytkownik (`user`)**: Może tworzyć zgłoszenia i komentować.
-- **Edycja issue**: Ograniczona wyłącznie do **Zgłaszającego (Reporter)**, **Przypisanego (Assignee)** lub **Administratora**.
+- **Uprawnienia do issue**: Edycję (tytuł, opis, typ, tagi) ma **Zgłaszający (Reporter)** i **Administrator**; status może zmieniać także **Przypisany (Assignee)**; osobę przypisaną zmienia tylko Administrator.
 - **Edycja/usunięcie komentarza**: Dostępna dla **Autora** lub **Administratora**.
 - **Ochrona Administratorów**: Blokada dezaktywacji lub degradacji ostatniego aktywnego administratora w systemie na poziomie logiki biznesowej.
 
