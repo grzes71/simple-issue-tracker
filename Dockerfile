@@ -1,5 +1,5 @@
-# Multi-stage lean Python Dockerfile
-FROM python:3.12-slim AS base
+# Lean production image for the FastAPI app
+FROM python:3.13-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -8,25 +8,22 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+# Run as an unprivileged user
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /data/uploads && chown -R app:app /data
 
-# Install Python requirements
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install -r requirements.txt
 
-# Copy application source code
-COPY . .
+# Application source (see .dockerignore: no .env, data, tests or .git)
+COPY --chown=app:app . .
 
-# Expose port
+USER app
+
 EXPOSE 8000
 
-# Healthcheck
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)" || exit 1
 
-# Start command
 # --proxy-headers: trust X-Forwarded-* from Caddy (the app port is not published outside the Docker network)
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

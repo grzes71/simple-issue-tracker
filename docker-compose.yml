@@ -1,11 +1,19 @@
+# Cap container logs so they cannot fill the VPS disk
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
     container_name: issue_tracker_db
+    logging: *default-logging
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-issue_tracker}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -22,6 +30,7 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: issue_tracker_app
+    logging: *default-logging
     restart: unless-stopped
     depends_on:
       postgres:
@@ -29,12 +38,12 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-issue_tracker}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-issue_tracker}
       UPLOAD_DIR: /data/uploads
     volumes:
       - uploads_data:/data/uploads
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8000/health" ]
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)" ]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -45,6 +54,7 @@ services:
   caddy:
     image: caddy:2-alpine
     container_name: issue_tracker_caddy
+    logging: *default-logging
     restart: unless-stopped
     ports:
       - "80:80"
