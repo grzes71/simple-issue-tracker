@@ -99,3 +99,30 @@ async def test_app_startup_and_requests_after_migrations():
 
         app.dependency_overrides.clear()
         await engine.dispose()
+
+
+def test_migration_renames_default_issue_types_to_polish():
+    import sqlite3
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = Path(tmpdir) / "rename_test.db"
+        cfg = Config("alembic.ini")
+        cfg.set_main_option("sqlalchemy.url", f"sqlite+aiosqlite:///{db_path}")
+        command.upgrade(cfg, "0002_add_attachments")
+
+        con = sqlite3.connect(db_path)
+        # Seeded English types, plus a user-made "Zadanie" that must not be duplicated
+        con.executemany(
+            "INSERT INTO issue_types (name, description, is_active, created_at, updated_at) "
+            "VALUES (?, '', 1, '2026-01-01', '2026-01-01')",
+            [("Bug",), ("Feature",), ("Task",), ("Zadanie",)],
+        )
+        con.commit()
+
+        command.upgrade(cfg, "head")
+        names = {r[0] for r in con.execute("SELECT name FROM issue_types")}
+        assert names == {"Błąd", "Funkcja", "Task", "Zadanie"}
+
+        command.downgrade(cfg, "0002_add_attachments")
+        names = {r[0] for r in con.execute("SELECT name FROM issue_types")}
+        assert {"Bug", "Feature"} <= names
+        con.close()

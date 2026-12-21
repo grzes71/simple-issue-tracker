@@ -36,9 +36,9 @@ async def test_db() -> AsyncGenerator[AsyncSession, None]:
     async with async_session() as session:
         # Seed default issue types
         session.add_all([
-            IssueType(name="Bug", description="Błąd w systemie", is_active=True),
-            IssueType(name="Feature", description="Nowa funkcja", is_active=True),
-            IssueType(name="Task", description="Zadanie", is_active=True),
+            IssueType(name="Błąd", description="Błąd w systemie", is_active=True),
+            IssueType(name="Funkcja", description="Nowa funkcja", is_active=True),
+            IssueType(name="Zadanie", description="Zadanie", is_active=True),
             IssueType(name="InactiveType", description="Nieaktywny", is_active=False),
         ])
         await session.commit()

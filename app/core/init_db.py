@@ -9,16 +9,16 @@ from app.models.issue_type import IssueType
 logger = logging.getLogger(__name__)
 
 DEFAULT_ISSUE_TYPES = [
-    {"name": "Bug", "description": "Błąd lub nieprawidłowe działanie systemu", "is_active": True},
-    {"name": "Feature", "description": "Nowa funkcjonalność lub ulepszenie", "is_active": True},
-    {"name": "Task", "description": "Zadanie techniczne lub organizacyjne", "is_active": True},
+    {"name": "Błąd", "description": "Błąd lub nieprawidłowe działanie systemu", "is_active": True},
+    {"name": "Funkcja", "description": "Nowa funkcjonalność lub ulepszenie", "is_active": True},
+    {"name": "Zadanie", "description": "Zadanie techniczne lub organizacyjne", "is_active": True},
 ]
 
 async def init_db(session: AsyncSession) -> None:
     """
     Initializes database with default data if empty:
     1. First Administrator account from env
-    2. Default Issue Types (Bug, Feature, Task)
+    2. Default Issue Types (Błąd, Funkcja, Zadanie)
     """
     # 1. Check users
     user_result = await session.execute(select(User).limit(1))
