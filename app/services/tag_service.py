@@ -10,10 +10,10 @@ class TagService:
         return result.scalars().all()
 
     @staticmethod
-    async def get_or_create_tags(session: AsyncSession, raw_tags: str | List[str] | None) -> List[Tag]:
+    def parse_names(raw_tags: str | List[str] | None) -> List[str]:
+        """Comma/newline separated string or list -> unique, stripped names in input order."""
         if not raw_tags:
             return []
-        
         tag_names: List[str] = []
         if isinstance(raw_tags, str):
             # Split by comma or whitespace if comma not present
@@ -27,7 +27,11 @@ class TagService:
                 part = str(item).strip()
                 if part and part not in tag_names:
                     tag_names.append(part)
+        return tag_names
 
+    @staticmethod
+    async def get_or_create_tags(session: AsyncSession, raw_tags: str | List[str] | None) -> List[Tag]:
+        tag_names = TagService.parse_names(raw_tags)
         if not tag_names:
             return []
 

@@ -243,6 +243,14 @@
       {% endif %}
     </div>
 
+    <!-- Project -->
+    <div class="meta-item">
+      <span class="meta-label">Projekt</span>
+      <div class="meta-value">
+        {% if issue.project %}<a href="/issues?project_id={{ issue.project.id }}">📁 {{ issue.project.name }}</a>{% else %}<span style="color: var(--text-muted); font-style: italic;">Bez projektu</span>{% endif %}
+      </div>
+    </div>
+
     <!-- Reporter -->
     <div class="meta-item">
       <span class="meta-label">Zgłaszający</span>

@@ -12,6 +12,7 @@ from app.services.issue_service import IssueService, IssueServiceException, STAT
 from app.services.issue_type_service import IssueTypeService
 from app.services.user_service import UserService
 from app.services.tag_service import TagService
+from app.services.project_service import ProjectService
 from app.services.attachment_service import AttachmentService, AttachmentServiceException
 from app.routers.deps import get_current_active_user, verify_csrf_dependency
 
@@ -45,13 +46,14 @@ async def _issue_list_context(
     reporter_id: Optional[int],
     sort: Optional[str],
     page: int,
+    project_id: Optional[int] = None,
 ) -> dict:
     status = status or STATUS_ACTIVE  # closed issues are hidden unless asked for
     sort = sort if sort in (SORT_NEWEST, SORT_UPDATED) else SORT_NEWEST
     issues, total_count, total_pages = await IssueService.list_issues(
         db, search=search, status=status, type_id=type_id,
         tag_id=tag_id, assignee_id=assignee_id, reporter_id=reporter_id,
-        page=page, page_size=20, sort=sort
+        page=page, page_size=20, sort=sort, project_id=project_id
     )
     filters = {
         "search": search or "",
@@ -61,6 +63,7 @@ async def _issue_list_context(
         "assignee_id": str(assignee_id) if assignee_id is not None else "",
         "reporter_id": str(reporter_id) if reporter_id is not None else "",
         "sort": sort,
+        "project_id": str(project_id) if project_id is not None else "",
     }
     return {
         "issues": issues,
@@ -83,11 +86,12 @@ async def list_issues_view(
     assignee_id: Optional[int] = Query(None),
     reporter_id: Optional[int] = Query(None),
     sort: Optional[str] = Query(None),
+    project_id: Optional[int] = Query(None),
     page: int = Query(1, ge=1),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db)
 ):
-    context = await _issue_list_context(db, search, status, type_id, tag_id, assignee_id, reporter_id, sort, page)
+    context = await _issue_list_context(db, search, status, type_id, tag_id, assignee_id, reporter_id, sort, page, project_id)
     templates = request.app.state.templates
     return templates.TemplateResponse(
         request=request,
@@ -99,6 +103,7 @@ async def list_issues_view(
             "issue_types": await IssueTypeService.list_all(db),
             "tags": await TagService.list_all(db),
             "users": await UserService.list_all(db),
+            "projects": await ProjectService.list_all(db),
             **context,
         }
     )
@@ -114,11 +119,12 @@ async def list_issues_table_partial(
     assignee_id: Optional[int] = Query(None),
     reporter_id: Optional[int] = Query(None),
     sort: Optional[str] = Query(None),
+    project_id: Optional[int] = Query(None),
     page: int = Query(1, ge=1),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db)
 ):
-    context = await _issue_list_context(db, search, status, type_id, tag_id, assignee_id, reporter_id, sort, page)
+    context = await _issue_list_context(db, search, status, type_id, tag_id, assignee_id, reporter_id, sort, page, project_id)
     templates = request.app.state.templates
     return templates.TemplateResponse(
         request=request,
@@ -146,7 +152,8 @@ async def new_issue_form(
             "is_edit": False,
             "issue": None,
             "active_types": active_types,
-            "active_users": active_users
+            "active_users": active_users,
+            "projects": await ProjectService.list_all(db)
         }
     )
 
@@ -158,12 +165,14 @@ async def create_issue_post(
     description: Optional[str] = Form(None),
     assignee_id: Optional[str] = Form(None),
     tags: Optional[str] = Form(None),
+    project_id: Optional[str] = Form(None),
     files: List[UploadFile] = File(default=[]),
     current_user: User = Depends(get_current_active_user),
     _csrf: bool = Depends(verify_csrf_dependency),
     db: AsyncSession = Depends(get_db)
 ):
     parsed_assignee = _parse_optional_id(assignee_id)
+    parsed_project = _parse_optional_id(project_id)
     try:
         issue = await IssueService.create_issue(
             db,
@@ -172,7 +181,8 @@ async def create_issue_post(
             reporter=current_user,
             description=description,
             assignee_id=parsed_assignee,
-            raw_tags=tags
+            raw_tags=tags,
+            project_id=parsed_project
         )
         if files:
             await AttachmentService.upload_for_issue(db, issue.id, files, current_user)
@@ -193,11 +203,13 @@ async def create_issue_post(
                 "issue": None,
                 "active_types": active_types,
                 "active_users": active_users,
+                "projects": await ProjectService.list_all(db),
                 "error": str(exc),
                 "form_title": title,
                 "form_type_id": str(issue_type_id),
                 "form_description": description,
                 "form_assignee_id": assignee_id,
+                "form_project_id": project_id or "",
                 "form_tags": tags
             },
             status_code=status.HTTP_400_BAD_REQUEST
@@ -267,7 +279,8 @@ async def edit_issue_form(
             "issue": issue,
             "current_tags": current_tags,
             "active_types": active_types,
-            "active_users": active_users
+            "active_users": active_users,
+            "projects": await ProjectService.list_all(db)
         }
     )
 
@@ -297,6 +310,7 @@ async def edit_issue_post(
             description = body.get("description")
             assignee_id_val = body.get("assignee_id")
             parsed_assignee = _parse_optional_id(assignee_id_val)
+            parsed_project = _parse_optional_id(body.get("project_id"))
             tags = body.get("tags")
             files = []
         except Exception:
@@ -313,6 +327,7 @@ async def edit_issue_post(
             description = str(description)
         assignee_id_str = form.get("assignee_id")
         parsed_assignee = _parse_optional_id(assignee_id_str)
+        parsed_project = _parse_optional_id(form.get("project_id"))
         tags = form.get("tags")
         if tags is not None:
             tags = str(tags)
@@ -327,7 +342,8 @@ async def edit_issue_post(
             issue_type_id=issue_type_id,
             description=description,
             assignee_id=parsed_assignee,
-            raw_tags=tags
+            raw_tags=tags,
+            project_id=parsed_project
         )
         if files:
             valid_files = [f for f in files if isinstance(f, UploadFile) and f.filename]
@@ -341,6 +357,7 @@ async def edit_issue_post(
                 "description": updated_issue.description,
                 "issue_type_id": updated_issue.issue_type_id,
                 "status": updated_issue.status.value,
+                "project_id": updated_issue.project_id,
                 "reporter_id": updated_issue.reporter_id,
                 "assignee_id": updated_issue.assignee_id,
                 "created_at": updated_issue.created_at.isoformat(),
@@ -368,11 +385,13 @@ async def edit_issue_post(
                 "issue": issue,
                 "active_types": active_types,
                 "active_users": active_users,
+                "projects": await ProjectService.list_all(db),
                 "error": str(exc),
                 "form_title": title,
                 "form_type_id": str(issue_type_id),
                 "form_description": description,
                 "form_assignee_id": str(parsed_assignee) if parsed_assignee else "",
+                "form_project_id": str(parsed_project) if parsed_project else "",
                 "form_tags": tags
             },
             status_code=status.HTTP_400_BAD_REQUEST

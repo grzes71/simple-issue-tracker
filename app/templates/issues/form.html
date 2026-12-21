@@ -79,6 +79,23 @@
       </div>
 
       <div class="form-group">
+        <label for="project_id" class="form-label">Projekt (opcjonalnie)</label>
+        {% if is_edit and issue and issue.project %}
+        <input type="text" class="form-input" disabled value="{{ issue.project.name }}" style="background-color: var(--bg-subtle); cursor: not-allowed;">
+        <span class="form-hint">Projektu nie można zmienić po przypisaniu.</span>
+        {% else %}
+        <select id="project_id" name="project_id" class="form-select">
+          <option value="" data-allowed-tags="">-- Bez projektu --</option>
+          {% for pr in projects %}
+          <option value="{{ pr.id }}" data-allowed-tags="{{ pr.allowed_tags|map(attribute='name')|join(', ') }}"
+            {% if form_project_id == pr.id|string %}selected{% endif %}>{{ pr.name }}</option>
+          {% endfor %}
+        </select>
+        <span class="form-hint">Po zapisaniu projektu nie będzie można go zmienić.</span>
+        {% endif %}
+      </div>
+
+      <div class="form-group">
         <label for="tags" class="form-label">Tagi (oddzielone przecinkami)</label>
         <input type="text"
                id="tags"
@@ -86,7 +103,30 @@
                class="form-input"
                placeholder="np. frontend, logowanie, auth"
                value="{{ form_tags|default(current_tags if current_tags is defined else '') }}">
-        <span class="form-hint">Możesz wpisać istniejące tagi lub utworzyć nowe.</span>
+        {% set locked_project = issue.project if (is_edit and issue and issue.project) else none %}
+        <span class="form-hint" id="tags-hint"
+              data-default-hint="Możesz wpisać istniejące tagi lub utworzyć nowe.">
+          {% if locked_project %}
+          Dozwolone tagi projektu: {{ locked_project.allowed_tags|map(attribute='name')|join(', ') or 'brak' }}.
+          {% else %}
+          Możesz wpisać istniejące tagi lub utworzyć nowe.
+          {% endif %}
+        </span>
+        <script>
+          (function () {
+            const select = document.getElementById('project_id');
+            const hint = document.getElementById('tags-hint');
+            if (!select || !hint) return;
+            function update() {
+              const opt = select.options[select.selectedIndex];
+              hint.textContent = opt && opt.value
+                ? 'Dozwolone tagi projektu: ' + (opt.dataset.allowedTags || 'brak') + '.'
+                : hint.dataset.defaultHint;
+            }
+            select.addEventListener('change', update);
+            update();
+          })();
+        </script>
       </div>
 
       <div class="form-group">
@@ -95,7 +135,7 @@
                   name="description"
                   class="form-textarea"
                   rows="6"
-                  placeholder="Szczegółowy opis, kroki do odtworzenia błędu, oczekiwany rezultat...">{{ form_description|default(issue.description if issue and issue.description else '') }}</textarea>
+                  placeholder="Szczegółowy opis, kroki do odtworzenia błędu, oczekiwany rezultat...">{{ form_description if form_description is not none else (issue.description if issue and issue.description else '') }}</textarea>
       </div>
 
       <!-- File Uploads Section -->

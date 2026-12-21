@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.database import engine, Base, AsyncSessionLocal
 from app.core.init_db import init_db
 from app.core.markdown import render_markdown
-from app.routers import auth, issues, comments, admin_users, admin_types, health, attachments
+from app.routers import auth, issues, comments, admin_users, admin_types, admin_projects, health, attachments
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -52,6 +52,7 @@ app.include_router(issues.router)
 app.include_router(comments.router)
 app.include_router(admin_users.router)
 app.include_router(admin_types.router)
+app.include_router(admin_projects.router)
 app.include_router(attachments.router)
 
 # Custom exception handler for 401 / unauthorized to redirect to login
