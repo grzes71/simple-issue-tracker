@@ -4,7 +4,7 @@ import pytest
 from PIL import Image
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.security import create_session_token
+from app.core.security import create_user_session_token
 from app.core.config import settings
 from app.models.user import User
 from app.models.attachment import Attachment
@@ -13,7 +13,7 @@ from app.services.attachment_service import AttachmentService
 from app.services.storage_service import StorageService
 
 def set_auth_cookie(client: AsyncClient, user: User):
-    token = create_session_token({"user_id": user.id})
+    token = create_user_session_token(user)
     client.cookies.set(settings.SESSION_COOKIE_NAME, token)
 
 def create_dummy_png_bytes(width=100, height=80, color="red") -> bytes:

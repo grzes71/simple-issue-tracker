@@ -77,7 +77,7 @@
             {% for att in issue.attachments %}
             <div id="attachment-{{ att.id }}" class="attachment-card {% if att.is_image %}attachment-card-thumb{% else %}attachment-card-file{% endif %}">
               {% if att.is_image %}
-              <div class="attachment-preview" onclick="openLightbox('/attachments/{{ att.id }}/view', '{{ att.original_filename|escape }}')" title="Kliknij, aby powiększyć">
+              <div class="attachment-preview" data-lightbox-url="/attachments/{{ att.id }}/view" data-lightbox-caption="{{ att.original_filename }}" onclick="openLightbox(this.dataset.lightboxUrl, this.dataset.lightboxCaption)" title="Kliknij, aby powiększyć">
                 <img src="/attachments/{{ att.id }}/thumbnail" alt="{{ att.original_filename }}" class="attachment-thumb-img" loading="lazy">
               </div>
               {% else %}

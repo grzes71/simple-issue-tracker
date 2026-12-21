@@ -12,7 +12,8 @@ def test_markdown_xss_protection():
     # 2. Img onerror injection
     malicious_2 = "<img src=x onerror=alert('hack')>Test"
     sanitized_2 = render_markdown(malicious_2)
-    assert "onerror" not in sanitized_2
+    # The tag must not survive as markup; bleach may keep it as escaped text,
+    # which is harmless (e.g. "&lt;img src=x onerror=...&gt;").
     assert "<img" not in sanitized_2
 
     # 3. Javascript: link protocol

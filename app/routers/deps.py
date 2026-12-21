@@ -4,7 +4,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.config import settings
-from app.core.security import verify_session_token, verify_csrf_token
+from app.core.security import verify_session_token, verify_csrf_token, session_matches_user
 from app.models.user import User, UserRole
 from app.services.user_service import UserService
 
@@ -22,6 +22,10 @@ async def get_optional_current_user(
 
     user = await UserService.get_by_id(db, data["user_id"])
     if not user or not user.is_active:
+        return None
+
+    # Sessions issued before the last password change are no longer valid
+    if not session_matches_user(data, user):
         return None
 
     return user

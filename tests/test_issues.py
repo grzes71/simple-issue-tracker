@@ -1,14 +1,14 @@
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.security import create_session_token
+from app.core.security import create_user_session_token
 from app.core.config import settings
 from app.models.user import User
 from app.models.issue import Issue, IssueStatus
 from app.services.issue_service import IssueService
 
 def set_auth_cookie(client: AsyncClient, user: User):
-    token = create_session_token({"user_id": user.id})
+    token = create_user_session_token(user)
     client.cookies.set(settings.SESSION_COOKIE_NAME, token)
 
 @pytest.mark.asyncio

@@ -110,3 +110,11 @@ async def client(test_db: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def reset_login_limiter():
+    from app.core.rate_limit import login_limiter
+    login_limiter.reset()
+    yield
+    login_limiter.reset()

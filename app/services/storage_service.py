@@ -15,6 +15,13 @@ FORBIDDEN_EXTENSIONS = {
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 
+# Content types that browsers can safely render inline from our origin.
+# Anything else (HTML, SVG, XML, ...) could execute scripts and is always served as a download.
+INLINE_SAFE_CONTENT_TYPES = {
+    "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp",
+    "application/pdf", "text/plain",
+}
+
 class StorageException(Exception):
     pass
 
@@ -34,11 +41,15 @@ class StorageService:
         return clean or "attachment"
 
     @staticmethod
+    def is_inline_safe(content_type: Optional[str]) -> bool:
+        return (content_type or "").split(";")[0].strip().lower() in INLINE_SAFE_CONTENT_TYPES
+
+    @staticmethod
     def get_absolute_path(relative_path: str) -> Path:
         upload_dir = StorageService.get_upload_dir()
         resolved_path = (upload_dir / relative_path).resolve()
         # Path traversal guard
-        if not str(resolved_path).startswith(str(upload_dir)):
+        if not resolved_path.is_relative_to(upload_dir):
             raise StorageException("Nieprawidłowa ścieżka pliku (path traversal attempt).")
         return resolved_path
 
@@ -72,8 +83,9 @@ class StorageService:
         if ext in FORBIDDEN_EXTENSIONS:
             raise StorageException(f"Niedozwolony typ pliku '{ext}' dla pliku '{clean_filename}'.")
 
-        # 3. MIME type detection
-        detected_content_type = content_type or mimetypes.guess_type(clean_filename)[0] or "application/octet-stream"
+        # 3. MIME type detection: derived from the extension only. The client-sent
+        # content type is untrusted (e.g. "text/html" for a .txt file) and is ignored.
+        detected_content_type = mimetypes.guess_type(clean_filename)[0] or "application/octet-stream"
 
         # 4. Generate partitioned storage path: e.g. f7/2a/f72a9c81b3d4...
         unique_token = uuid.uuid4().hex
@@ -96,7 +108,7 @@ class StorageService:
         is_image = False
         rel_thumb_path: Optional[str] = None
 
-        if ext in IMAGE_EXTENSIONS or detected_content_type.startswith("image/"):
+        if ext in IMAGE_EXTENSIONS:
             try:
                 img = Image.open(io.BytesIO(content))
                 img.verify() # Verify structure

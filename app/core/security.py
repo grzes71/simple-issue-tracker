@@ -20,6 +20,19 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 def create_session_token(data: Dict[str, Any]) -> str:
     return _serializer.dumps(data, salt="auth-session")
 
+def password_fingerprint(password_hash: str) -> str:
+    """Short keyed digest of the password hash. Stored in the session token so that
+    changing the password invalidates every session issued before the change."""
+    digest = hmac.new(settings.SECRET_KEY.encode("utf-8"), password_hash.encode("utf-8"), hashlib.sha256)
+    return digest.hexdigest()[:16]
+
+def create_user_session_token(user: Any) -> str:
+    return create_session_token({"user_id": user.id, "pwd": password_fingerprint(user.password_hash)})
+
+def session_matches_user(data: Dict[str, Any], user: Any) -> bool:
+    expected = password_fingerprint(user.password_hash)
+    return hmac.compare_digest(str(data.get("pwd", "")), expected)
+
 def verify_session_token(token: str, max_age: Optional[int] = None) -> Optional[Dict[str, Any]]:
     if not token:
         return None
