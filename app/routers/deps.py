@@ -68,9 +68,6 @@ async def verify_csrf_dependency(
     """
     Validates CSRF token from either Form data or Header.
     """
-    if settings.ENVIRONMENT.lower() == "test":
-        return True
-
     session_cookie = request.cookies.get(settings.SESSION_COOKIE_NAME)
     if not session_cookie:
         return True # Handled by auth dependency

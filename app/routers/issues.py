@@ -16,6 +16,16 @@ from app.routers.deps import get_current_active_user, verify_csrf_dependency
 
 router = APIRouter(tags=["issues"])
 
+def _parse_optional_id(value) -> Optional[int]:
+    """Form/JSON id field: empty means None, anything non-numeric is a 400, not a 500."""
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        return int(str(value).strip())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Nieprawidłowy identyfikator użytkownika.")
+
+
 def _get_csrf(request: Request) -> str:
     session_token = request.cookies.get(settings.SESSION_COOKIE_NAME, "")
     return generate_csrf_token(session_token) if session_token else ""
@@ -146,7 +156,7 @@ async def create_issue_post(
     _csrf: bool = Depends(verify_csrf_dependency),
     db: AsyncSession = Depends(get_db)
 ):
-    parsed_assignee = int(assignee_id) if assignee_id and assignee_id.strip() else None
+    parsed_assignee = _parse_optional_id(assignee_id)
     try:
         issue = await IssueService.create_issue(
             db,
@@ -210,7 +220,9 @@ async def issue_detail_view(
             "csrf_token": _get_csrf(request),
             "issue": issue,
             "active_users": active_users,
-            "can_edit": can_edit
+            "can_edit": can_edit,
+            "can_change_status": IssueService.can_change_status(current_user, issue),
+            "can_assign": IssueService.can_assign(current_user)
         }
     )
 
@@ -277,7 +289,7 @@ async def edit_issue_post(
             issue_type_id = int(body.get("issue_type_id", issue.issue_type_id))
             description = body.get("description")
             assignee_id_val = body.get("assignee_id")
-            parsed_assignee = int(assignee_id_val) if assignee_id_val is not None and str(assignee_id_val).strip() != "" else None
+            parsed_assignee = _parse_optional_id(assignee_id_val)
             tags = body.get("tags")
             files = []
         except Exception:
@@ -293,7 +305,7 @@ async def edit_issue_post(
         if description is not None:
             description = str(description)
         assignee_id_str = form.get("assignee_id")
-        parsed_assignee = int(assignee_id_str) if assignee_id_str and str(assignee_id_str).strip() else None
+        parsed_assignee = _parse_optional_id(assignee_id_str)
         tags = form.get("tags")
         if tags is not None:
             tags = str(tags)
@@ -383,7 +395,7 @@ async def update_assignee_post(
     db: AsyncSession = Depends(get_db)
 ):
     try:
-        parsed_id = int(assignee_id) if assignee_id and assignee_id.strip() else None
+        parsed_id = _parse_optional_id(assignee_id)
         await IssueService.update_assignee(db, issue_id=issue_id, assignee_id=parsed_id, current_user=current_user)
         return RedirectResponse(url=f"/issues/{issue_id}", status_code=status.HTTP_302_FOUND)
     except (ValueError, IssueServiceException) as exc:

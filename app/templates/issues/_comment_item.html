@@ -7,7 +7,7 @@
       <strong>{{ comment.author.name }}</strong>
       <span style="color: var(--text-muted); font-size: 0.75rem;">
         {{ comment.created_at.strftime('%Y-%m-%d %H:%M') }}
-        {% if comment.updated_at and (comment.updated_at - comment.created_at).total_seconds() > 0.1 %}
+        {% if comment.updated_at and comment.updated_at > comment.created_at %}
         <em>(edytowano {{ comment.updated_at.strftime('%H:%M') }})</em>
         {% endif %}
       </span>

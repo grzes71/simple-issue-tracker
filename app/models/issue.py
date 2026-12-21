@@ -83,12 +83,12 @@ class Issue(Base):
         back_populates="issue",
         cascade="all, delete-orphan",
         order_by="Comment.created_at.asc()",
-        lazy="selectin"
+        lazy="raise_on_sql"  # loaded explicitly in IssueService.get_by_id
     )
     attachments = relationship(
         "Attachment",
         back_populates="issue",
         cascade="all, delete-orphan",
         order_by="Attachment.created_at.asc()",
-        lazy="selectin"
+        lazy="raise_on_sql"  # loaded explicitly in IssueService.get_by_id
     )

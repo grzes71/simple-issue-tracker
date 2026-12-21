@@ -33,27 +33,29 @@ class User(Base):
         nullable=False
     )
 
+    # Collections are never loaded implicitly: loading a user (every request does)
+    # must not pull in all of their issues, comments and attachments.
     reported_issues = relationship(
         "Issue",
         foreign_keys="Issue.reporter_id",
         back_populates="reporter",
-        lazy="selectin"
+        lazy="raise_on_sql"
     )
     assigned_issues = relationship(
         "Issue",
         foreign_keys="Issue.assignee_id",
         back_populates="assignee",
-        lazy="selectin"
+        lazy="raise_on_sql"
     )
     comments = relationship(
         "Comment",
         back_populates="author",
-        lazy="selectin"
+        lazy="raise_on_sql"
     )
     uploaded_attachments = relationship(
         "Attachment",
         back_populates="uploaded_by",
-        lazy="selectin"
+        lazy="raise_on_sql"
     )
 
     @property

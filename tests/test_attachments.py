@@ -86,7 +86,7 @@ async def test_upload_attachments_to_comment_and_isolation(
         issue_type_id=1,
         reporter=regular_user
     )
-    assert len(issue.attachments) == 0
+    assert len((await IssueService.get_by_id(test_db, issue.id)).attachments) == 0
 
     # second_user adds comment with attachment
     set_auth_cookie(client, second_user)
