@@ -92,7 +92,7 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
 
 ### 4. Tagi i Typy Zgłoszeń
 - Elastyczne tagi wielokrotnego użytku (`frontend`, `auth`, `backend`, `bug` itd.).
-- Konfigurowalne typy zgłoszeń (domyślnie: `Bug`, `Feature`, `Task`).
+- Konfigurowalne typy zgłoszeń (domyślnie: `Błąd`, `Funkcja`, `Zadanie`).
 - Możliwość dezaktywacji typu przez administratora (dezaktywowany typ nie jest dostępny przy tworzeniu nowych zgłoszeń, ale istniejące zadania zachowują swój typ).
 
 ### 5. Załączniki do Zgłoszeń i Komentarzy (Attachments)
@@ -421,9 +421,9 @@ Podczas pierwszego startu aplikacji (zarówno lokalnie, jak i w kontenerze Docke
 1. Sprawdza, czy w tabeli `users` istnieje chociaż jeden użytkownik.
 2. Jeśli baza jest pusta, zakłada konto administratora na podstawie zmiennych `ADMIN_EMAIL`, `ADMIN_PASSWORD` oraz `ADMIN_NAME` z pliku `.env`.
 3. Sprawdza i tworzy domyślne typy zgłoszeń:
-   - 🐛 **Bug**: *Błąd lub nieprawidłowe działanie systemu*
-   - ✨ **Feature**: *Nowa funkcjonalność lub ulepszenie*
-   - 📌 **Task**: *Zadanie techniczne lub organizacyjne*
+   - 🐛 **Błąd**: *Błąd lub nieprawidłowe działanie systemu*
+   - ✨ **Funkcja**: *Nowa funkcjonalność lub ulepszenie*
+   - 📌 **Zadanie**: *Zadanie techniczne lub organizacyjne*
 
 Dzięki temu system jest gotowy do natychmiastowego użycia bez konieczności ręcznego wykonywania skryptów SQL!
 

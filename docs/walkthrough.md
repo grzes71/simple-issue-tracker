@@ -9,7 +9,7 @@ Zrealizowano kompletną implementację prostego, wydajnego i nowoczesnego system
 ### A. Architektura i Backend
 - [x] **FastAPI + SQLAlchemy 2.0 Async + PostgreSQL**: Asynchroniczna warstwa danych, silnik bazy, zarządzanie sesjami i transakcjami.
 - [x] **Alembic**: Skonfigurowane środowisko migracji asynchronicznych wraz z pierwszą migracją bazy danych (`alembic/versions/0001_initial_schema.py`).
-- [x] **Auto-seeding**: Automatyczne tworzenie pierwszego konta administratora (`ADMIN_EMAIL`, `ADMIN_PASSWORD`) oraz domyślnych typów zgłoszeń (`Bug`, `Feature`, `Task`) przy pierwszym uruchomieniu.
+- [x] **Auto-seeding**: Automatyczne tworzenie pierwszego konta administratora (`ADMIN_EMAIL`, `ADMIN_PASSWORD`) oraz domyślnych typów zgłoszeń (`Błąd`, `Funkcja`, `Zadanie`) przy pierwszym uruchomieniu.
 - [x] **Bezpieczeństwo**:
   - Haszowanie haseł `bcrypt`.
   - Podpisane ciasteczka sesyjne `HttpOnly` + `SameSite`.

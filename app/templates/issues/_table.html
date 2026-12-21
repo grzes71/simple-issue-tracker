@@ -30,11 +30,13 @@
               {% endif %}
             </td>
             <td>
-              {% if issue.issue_type.name|lower == 'bug' %}
+              {# Badge style for the default types; English names kept for databases seeded before the rename #}
+              {% set type_key = issue.issue_type.name|lower %}
+              {% if type_key in ('błąd', 'bug') %}
               <span class="badge badge-type badge-type-bug">🐛 {{ issue.issue_type.name }}</span>
-              {% elif issue.issue_type.name|lower == 'feature' %}
+              {% elif type_key in ('funkcja', 'feature') %}
               <span class="badge badge-type badge-type-feature">✨ {{ issue.issue_type.name }}</span>
-              {% elif issue.issue_type.name|lower == 'task' %}
+              {% elif type_key in ('zadanie', 'task') %}
               <span class="badge badge-type badge-type-task">📌 {{ issue.issue_type.name }}</span>
               {% else %}
               <span class="badge badge-type">🏷️ {{ issue.issue_type.name }}</span>
