@@ -53,7 +53,7 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
 - **Migracje schematu**: [Alembic](https://alembic.sqlalchemy.org/)
 - **Frontend / Templating**: [Jinja2](https://jinja.palletsprojects.com/) + [HTMX](https://htmx.org/) (interaktywność SPA bez ciężkich frameworków JS)
 - **Styling**: Nowoczesny, dedykowany CSS z systemem tokenów projektowych, responsywnością i natywnym motywem ciemnym/jasnym
-- **Bezpieczeństwo**: Haszowanie `bcrypt`, podpisane sesje `HttpOnly`, ochrona CSRF, sanitizacja HTML/Markdown przez `bleach` (ochrona przed XSS)
+- **Bezpieczeństwo**: Haszowanie `bcrypt`, podpisane sesje `HttpOnly` unieważniane po zmianie hasła, limit nieudanych logowań, ochrona CSRF, sanitizacja HTML/Markdown przez `bleach` (ochrona przed XSS), bezpieczne serwowanie załączników (`nosniff`, CSP sandbox)
 - **Infrastruktura & Proxy**: [Docker Compose](https://docs.docker.com/compose/) + [Caddy 2](https://caddyserver.com/) (automatyczny HTTPS/TLS z Let's Encrypt)
 
 ---
@@ -72,14 +72,17 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
 
 ### 2. Wielokryterialne Filtrowanie i Wyszukiwanie
 - Dynamiczna wyszukiwarka pełnotekstowa (przeszukuje tytuł i opis z debouncingiem w czasie rzeczywistym).
+- Domyślnie lista pokazuje tylko zgłoszenia **aktywne** (`OPEN` i `IN_PROGRESS`); zamknięte widać po wybraniu statusu „Wszystkie” lub `CLOSED`.
+- Skróty „Przypisane do mnie” i „Zgłoszone przeze mnie”.
+- Sortowanie: najnowsze lub ostatnio zmienione.
 - Filtrowanie wielowymiarowe:
-  - Status (`OPEN`, `IN_PROGRESS`, `CLOSED`)
+  - Status (Aktywne, Wszystkie, `OPEN`, `IN_PROGRESS`, `CLOSED`)
   - Typ zgłoszenia
   - Tag (etykieta)
   - Osoba przypisana (w tym filtr "Nieprzypisany")
   - Zgłaszający
 - Wszystkie aktywne filtry działają w oparciu o koniunkcję logiczną (**AND**).
-- Szybka paginacja po stronie serwera.
+- Szybka paginacja po stronie serwera. Znaki `%` i `_` w wyszukiwarce są traktowane dosłownie.
 
 ### 3. Komentarze i Dyskusje
 - Chronologiczny wątek komentarzy pod każdym zgłoszeniem.
@@ -102,11 +105,15 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
   - Pliki zapisywane pod bezpiecznymi, losowymi ścieżkami haszowanymi z podziałem na podkatalogi 2-poziomowe (ochrona przed path traversal i ograniczeniami systemów plików).
   - Konfigurowalny limit rozmiaru: `MAX_UPLOAD_SIZE` (domyślnie 10 MB).
   - Blokada niebezpiecznych rozszerzeń wykonywalnych (`.exe`, `.sh`, `.bat`, `.cmd`, `.php`, `.py`, `.js` itd.).
+  - Typ pliku jest ustalany po rozszerzeniu (typ podany przez przeglądarkę jest ignorowany). W przeglądarce otwierają się tylko bezpieczne formaty (PNG, JPEG, GIF, WebP, BMP, PDF, tekst); pozostałe, np. SVG i HTML, są zawsze pobierane jako plik.
 - **Zarządzanie uprawnieniami**: Autor może usunąć własny załącznik; Administrator ma uprawnienia moderacyjne do wszystkich załączników. Usunięcie rekordu bezpiecznie usuwa plik oryginalny i miniaturę z dysku.
 
 ### 6. Panel Administratora i Role
 - Role w systemie: `admin` oraz `user`.
 - Zarządzanie użytkownikami (tworzenie kont, aktywacja/dezaktywacja kont, zmiana uprawnień).
+- Reset hasła użytkownika przez administratora (przycisk „Hasło” w panelu użytkowników); hasła mają minimum 12 znaków.
+- Użytkownik zmienia własne hasło w profilu; zmiana hasła wylogowuje wszystkie inne sesje.
+- Czytelne strony błędów (404, 403, 500) zamiast surowych odpowiedzi JSON.
 - **Twarde zabezpieczenie przed przypadkową dezaktywacją lub degradacją ostatniego aktywnego administratora w systemie**.
 - Natychmiastowe odcięcie dostępu dla użytkowników oznaczonych jako nieaktywni.
 
@@ -126,7 +133,7 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
                      ▼
        ┌───────────────────────────┐
        │   FastAPI Application     │ ─── Routing, Jinja2 SSR, HTMX partials,
-       │ (Python 3.12 + Uvicorn)   │     RBAC, CSRF, Bleach Markdown Sanitizer
+       │ (Python 3.13 + Uvicorn)   │     RBAC, CSRF, Bleach Markdown Sanitizer
        └─────────────┬─────────────┘
                      │  Asynchroniczny driver SQL (asyncpg)
                      ▼
@@ -143,7 +150,7 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
 | Środowisko | Wymagane narzędzia |
 | :--- | :--- |
 | **Lokalne (Development)** | Python 3.11 lub nowszy, `git` (opcjonalnie Docker) |
-| **Produkcyjne (VPS)** | Serwer Linux (Ubuntu 22.04/24.04, Debian 12, Rocky Linux itp.), Docker Engine 24+, Docker Compose v2, wolne porty 80 i 443, zarejestrowana domena z rekordem DNS A |
+| **Produkcyjne (VPS)** | Serwer Linux (np. Ubuntu 24.04+, Debian 12), Docker Engine 24+, Docker Compose v2, zarejestrowana domena z rekordem DNS A, wolne porty 80 i 443 **albo** istniejący reverse proxy (patrz [Wdrożenie za istniejącym Caddy](#wdrożenie-za-istniejącym-caddy)) |
 
 ---
 
@@ -199,11 +206,15 @@ Dla natychmiastowego testowania i lokalnego developmentu bez konieczności stawi
    PORT=8000
    ENVIRONMENT=development
    ```
-3. Uruchom aplikację:
+3. Utwórz schemat bazy (schematem zarządza wyłącznie Alembic):
+   ```bash
+   alembic upgrade head
+   ```
+4. Uruchom aplikację:
    ```bash
    uvicorn app.main:app --reload --port 8000
    ```
-4. Otwórz w przeglądarce: [http://localhost:8000](http://localhost:8000).
+5. Otwórz w przeglądarce: [http://localhost:8000](http://localhost:8000).
 
 ---
 
@@ -303,7 +314,7 @@ POSTGRES_DB=issue_tracker_prod
 # DATABASE_URL nie jest potrzebny: docker-compose buduje go z powyższych zmiennych.
 
 # Długi, losowy klucz szyfrowania (możesz wygenerować np. poleceniem: openssl rand -hex 32)
-SECRET_KEY=e8a49c28bf1e4f2081d6d84f88125cf17b9b1836109f3e53612b7a0d4c1b9f4a
+SECRET_KEY=<wynik: openssl rand -hex 32>
 
 # Dane pierwszego konta administratora (zostanie założone automatycznie przy 1. starcie)
 ADMIN_EMAIL=admin@twojadomena.pl
@@ -340,9 +351,13 @@ chmod +x deploy.sh
 Alternatywnie możesz wykonać te kroki ręcznie:
 ```bash
 docker compose build app
-docker compose up -d
-docker compose exec -T app alembic upgrade head
+docker compose up -d --wait postgres
+docker compose run --rm app alembic upgrade head
+docker compose up -d --wait
 ```
+
+> [!NOTE]
+> Jeśli Twój użytkownik nie należy do grupy `docker`, uruchamiaj skrypty i polecenia `docker` przez `sudo` (np. `sudo ./deploy.sh`).
 
 ---
 
@@ -352,7 +367,7 @@ docker compose exec -T app alembic upgrade head
    ```bash
    docker compose ps
    ```
-   Wszystkie trzy usługi (`postgres`, `app`, `caddy`) powinny mieć status `healthy` lub `running`.
+   Wszystkie usługi (`postgres`, `app` i, jeśli używasz wbudowanego proxy, `caddy`) powinny mieć status `healthy` lub `running`.
 
 2. Sprawdź logi Caddy w celu upewnienia się, że certyfikat Let's Encrypt został poprawnie wystawiony:
    ```bash
@@ -360,7 +375,43 @@ docker compose exec -T app alembic upgrade head
    ```
 
 3. Otwórz w przeglądarce adres: `https://tracker.twojadomena.pl`.
-4. Zaloguj się danymi podanymi w `ADMIN_EMAIL` i `ADMIN_PASSWORD`.
+4. Zaloguj się danymi podanymi w `ADMIN_EMAIL` i `ADMIN_PASSWORD`, a następnie zmień hasło w profilu.
+
+---
+
+### Wdrożenie za istniejącym Caddy
+
+Jeśli na serwerze działa już inny Caddy (np. obsługujący kilka stron) i zajmuje porty 80/443, wbudowany serwis `caddy` trzeba wyłączyć, a aplikację podłączyć do sieci istniejącego proxy. Służy do tego plik `docker-compose.override.yml` poza repozytorium (dopisz go do `.git/info/exclude`, żeby `git pull` działał normalnie):
+
+```yaml
+# docker-compose.override.yml (przykład; nazwa sieci zależy od Twojego stacka Caddy)
+services:
+  caddy:
+    profiles: ["disabled"]   # wbudowany Caddy nie jest uruchamiany
+  app:
+    networks:
+      - tracker_net
+      - caddy_default
+networks:
+  caddy_default:
+    external: true
+```
+
+W Caddyfile istniejącego proxy dodaj blok domeny (najpierw zrób kopię pliku), przenosząc limit i nagłówki z `Caddyfile` w repozytorium:
+
+```caddyfile
+tracker.twojadomena.pl {
+    request_body {
+        max_size 25MB
+    }
+    reverse_proxy issue_tracker_app:8000
+    header {
+        # te same nagłówki co w Caddyfile z repozytorium (HSTS, CSP, X-Frame-Options...)
+    }
+}
+```
+
+Następnie przeładuj Caddy bez restartu (pozostałe strony nie mają przerwy), np. `docker exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`. Skrypt `deploy.sh` działa bez zmian: z override nie uruchamia wbudowanego Caddy.
 
 ---
 
@@ -429,7 +480,17 @@ Wynikiem działania są dwa spójne pliki kopii zapasowej:
 backups/issue_tracker_db_20260826_203000.sql.gz
 backups/issue_tracker_uploads_20260826_203000.tar.gz
 ```
-Skrypt automatycznie czyści kopie starsze niż 14 dni.
+Skrypt automatycznie czyści kopie starsze niż 14 dni (`RETENTION_DAYS`). Pliki mają uprawnienia tylko dla właściciela.
+
+### Kopia poza serwerem (opcjonalnie)
+
+Kopie trzymane tylko na VPS nie chronią przed awarią dysku. Po jednorazowej konfiguracji [rclone](https://rclone.org/) (np. z OVH Object Storage przez S3) ustaw w `.env`:
+
+```env
+BACKUP_RCLONE_REMOTE=ovh-s3:issue-tracker-backups
+```
+
+Każde uruchomienie `backup.sh` skopiuje wtedy nowe pliki również do tego miejsca.
 
 ---
 
@@ -441,9 +502,9 @@ Aby skonfigurować automatyczny backup codziennie o godzinie 3:00 w nocy na serw
 crontab -e
 ```
 
-Dodaj linijkę:
+Dodaj linijkę (jeśli użytkownik nie należy do grupy `docker`, użyj `sudo ./backup.sh`):
 ```cron
-0 3 * * * cd /opt/simple-issue-tracker && ./backup.sh >> /var/log/issue_tracker_backup.log 2>&1
+0 3 * * * cd /opt/simple-issue-tracker && ./backup.sh >> /opt/simple-issue-tracker/backups/backup.log 2>&1
 ```
 
 ---
@@ -487,17 +548,20 @@ Jeśli połączenie z bazą danych zostanie przerwane, endpoint zwraca kod statu
 
 | Zmienna | Wymagana | Wartość domyślna | Opis |
 | :--- | :---: | :--- | :--- |
-| `DATABASE_URL` | **TAK** | `postgresql+asyncpg://...` | Asynchroniczny connection string bazy danych (PostgreSQL lub SQLite) |
-| `SECRET_KEY` | **TAK** | - | Klucz kryptograficzny do podpisywania sesji i tokenów CSRF (min. 32 znaki) |
+| `POSTGRES_USER` / `POSTGRES_DB` | **TAK (Docker)** | - | Użytkownik i nazwa bazy w kontenerze PostgreSQL |
+| `POSTGRES_PASSWORD` | **TAK (Docker)** | - | Hasło bazy; tylko litery i cyfry (trafia do URL bazy). Bez niego `docker compose` nie wystartuje |
+| `DATABASE_URL` | **TAK (bez Dockera)** | `postgresql+asyncpg://...` | Asynchroniczny connection string bazy (PostgreSQL lub SQLite). W Dockerze budowany automatycznie z `POSTGRES_*` |
+| `SECRET_KEY` | **TAK** | wartość deweloperska | Klucz do podpisywania sesji i tokenów CSRF (min. 32 znaki). W produkcji aplikacja nie wystartuje z wartością domyślną |
 | `ADMIN_EMAIL` | **TAK** | `admin@example.com` | Adres e-mail konta głównego administratora tworzonego przy pierwszym starcie |
-| `ADMIN_PASSWORD` | **TAK** | `AdminPassword123!` | Hasło pierwszego administratora |
+| `ADMIN_PASSWORD` | **TAK** | `AdminPassword123!` | Hasło pierwszego administratora (min. 12 znaków; w produkcji nie może być domyślne) |
 | `ADMIN_NAME` | NIE | `Administrator` | Nazwa wyświetlana pierwszego administratora |
 | `UPLOAD_DIR` | NIE | `data/uploads` | Ścieżka do katalogu przechowywania załączników (w kontenerze: `/data/uploads`) |
 | `MAX_UPLOAD_SIZE`| NIE | `10485760` (10 MB) | Maksymalny rozmiar pojedynczego załącznika w bajtach |
 | `THUMBNAIL_MAX_SIZE`| NIE | `240` | Maksymalny wymiar miniatury obrazu w pikselach |
 | `DOMAIN` | **TAK (prod)**| `localhost` | Nazwa domeny dla serwera Caddy (np. `tracker.twojadomena.pl`) |
 | `PORT` | NIE | `8000` | Port nasłuchiwania serwera aplikacji w kontenerze |
-| `ENVIRONMENT` | NIE | `development` | Tryb działania: `development` / `production` / `test` |
+| `ENVIRONMENT` | **TAK (prod)** | `development` | `production` włącza ciasteczka `Secure` i sprawdzanie sekretów; `deploy.sh` wymaga tej wartości |
+| `BACKUP_RCLONE_REMOTE` | NIE | - | Zdalne miejsce rclone na kopie z `backup.sh` (np. `ovh-s3:issue-tracker-backups`) |
 | `SESSION_MAX_AGE`| NIE | `604800` (7 dni) | Czas ważności sesji użytkownika w sekundach |
 
 ---
@@ -515,13 +579,19 @@ pytest -v
 
 ### Zakres pokrycia testowego:
 1. `tests/test_auth.py` — Logowanie, błędne hasła, blokada kont nieaktywnych, wylogowanie.
-2. `tests/test_issues.py` — Tworzenie issue, walidacja pustego tytułu, blokada nieaktywnego typu, pełny cykl życia statusów (`OPEN` -> `IN_PROGRESS` -> `CLOSED` -> `OPEN`), kontrola uprawnień do edycji (Reporter, Assignee, Admin vs osoby trzecie).
+2. `tests/test_issues.py` — Tworzenie issue, walidacja pustego tytułu, blokada nieaktywnego typu, pełny cykl życia statusów (`OPEN` -> `IN_PROGRESS` -> `CLOSED` -> `OPEN`), kontrola uprawnień do edycji (Reporter i Admin vs osoby trzecie).
 3. `tests/test_filters.py` — Zaawansowane filtry wielokryterialne (koniunkcja `AND`), szukanie tekstowe, paginacja.
 4. `tests/test_comments.py` — Dodawanie, edycja i usuwanie komentarzy, uprawnienia autora oraz moderacja administratora.
 5. `tests/test_admin.py` — Tworzenie użytkowników, zmiana ról, dezaktywacja kont, ochrona przed dezaktywacją/degradacją ostatniego aktywnego administratora, zarządzanie typami.
 6. `tests/test_security.py` — Ochrona przed atakami XSS, sanitizacja tagów `<script>`, `onerror`, atrybutów `javascript:`.
 7. `tests/test_security_tokens.py` — Weryfikacja haszowania `bcrypt`, podpisywania ciasteczek sesyjnych i generowania tokenów CSRF.
 8. `tests/test_health.py` — Działanie endpointu diagnostycznego `/health`.
+9. `tests/test_attachments.py` — Upload do zgłoszeń i komentarzy, limity rozmiaru, miniatury, pobieranie i usuwanie.
+10. `tests/test_change_password.py` — Zmiana własnego hasła i jej walidacja.
+11. `tests/test_security_hardening.py` — XSS przez załączniki i nazwy plików, open redirect, limit logowań, unieważnianie sesji, blokada domyślnych sekretów w produkcji.
+12. `tests/test_csrf_and_permissions.py` — Wymuszanie CSRF, uprawnienia osoby przypisanej, walidacja błędnych danych.
+13. `tests/test_quick_wins.py` — Reset hasła przez admina, strony błędów, domyślny widok aktywnych, skróty „Moje”, sortowanie, wyszukiwanie.
+14. `tests/test_migrations.py` — Spójność migracji Alembic z modelami.
 
 ---
 
@@ -534,6 +604,7 @@ simple-issue-tracker/
 │   │   ├── config.py           # Konfiguracja zmiennych środowiskowych (Pydantic)
 │   │   ├── database.py         # Silnik SQLAlchemy 2.0 Async i sessionmaker
 │   │   ├── security.py         # Haszowanie bcrypt, sesje i tokeny CSRF
+│   │   ├── rate_limit.py       # Limit nieudanych logowań (w pamięci procesu)
 │   │   ├── markdown.py         # Bezpieczny renderer Markdown z odkażaniem bleach
 │   │   └── init_db.py          # Auto-seeding konta administratora i typów
 │   ├── models/                 # Deklaratywne modele SQLAlchemy
@@ -541,24 +612,29 @@ simple-issue-tracker/
 │   │   ├── issue.py            # Model Issue i IssueStatus (OPEN, IN_PROGRESS, CLOSED)
 │   │   ├── issue_type.py       # Model IssueType
 │   │   ├── tag.py              # Model Tag i tabela asocjacyjna issue_tags
-│   │   └── comment.py          # Model Comment
+│   │   ├── comment.py          # Model Comment
+│   │   └── attachment.py       # Model Attachment
 │   ├── schemas/                # Schematy walidacji Pydantic
 │   ├── services/               # Warstwa czystej logiki biznesowej i uprawnień
 │   │   ├── user_service.py     # Obsługa użytkowników i zabezpieczeń admina
 │   │   ├── issue_service.py    # Obsługa zgłoszeń, przejść statusów i filtrów
 │   │   ├── comment_service.py  # Obsługa wątków komentarzy
 │   │   ├── issue_type_service.py # Obsługa typów zgłoszeń
-│   │   └── tag_service.py      # Obsługa etykiet tekstowych
+│   │   ├── tag_service.py      # Obsługa etykiet tekstowych
+│   │   ├── attachment_service.py # Załączniki i ich uprawnienia
+│   │   └── storage_service.py  # Zapis plików, walidacja, miniatury
 │   ├── routers/                # Endpointy FastAPI (prezentacja SSR + HTMX)
-│   │   ├── auth.py             # Logowanie i wylogowanie
+│   │   ├── auth.py             # Logowanie, wylogowanie, zmiana hasła
 │   │   ├── issues.py           # Lista, szczegóły, tworzenie, edycja i statusy
 │   │   ├── comments.py         # Dynamiczne akcje na komentarzach (HTMX)
-│   │   ├── admin_users.py      # Panel zarządzania użytkownikami
+│   │   ├── attachments.py      # Pobieranie, podgląd i usuwanie załączników
+│   │   ├── admin_users.py      # Panel zarządzania użytkownikami i reset haseł
 │   │   ├── admin_types.py      # Panel zarządzania typami zgłoszeń
 │   │   └── health.py           # Diagnostyka /health
 │   ├── templates/              # Szablony HTML Jinja2
 │   │   ├── base.html           # Główny layout, pasek nawigacji, motyw i HTMX
-│   │   ├── auth/login.html     # Ekran logowania
+│   │   ├── error.html          # Strona błędu (404, 403, 500)
+│   │   ├── auth/               # Logowanie i zmiana hasła
 │   │   ├── issues/             # Widoki zgłoszeń (lista, szczegóły, edycja, komentarze)
 │   │   └── admin/              # Widoki panelu administracyjnego
 │   ├── static/                 # Zasoby statyczne
@@ -569,14 +645,17 @@ simple-issue-tracker/
 │   ├── versions/               # Pliki migracji schematu
 │   └── env.py                  # Konfiguracja środowiska Alembic
 ├── tests/                      # Zestaw testów automatycznych pytest
-├── Dockerfile                  # Wielowarstwowy obraz produkcyjny
+├── docs/                       # Stan i plan projektu, opis realizacji
+├── Dockerfile                  # Obraz produkcyjny (użytkownik bez roota)
+├── .dockerignore               # Wyklucza .env, dane i testy z obrazu
 ├── docker-compose.yml          # Konfiguracja kontenerów App, PostgreSQL i Caddy
 ├── Caddyfile                   # Konfiguracja reverse proxy i certyfikatów SSL
 ├── deploy.sh                   # Skrypt automatycznego wdrożenia na VPS
-├── backup.sh                   # Skrypt wykonywania kopii zapasowych bazy
+├── backup.sh                   # Kopie zapasowe bazy i załączników (opcjonalnie rclone)
 ├── .env.example                # Wzorzec konfiguracji środowiskowej
 ├── pytest.ini                  # Konfiguracja pytest
-├── requirements.txt            # Zależności Python
+├── requirements.txt            # Zależności aplikacji (przypięte wersje)
+├── requirements-dev.txt        # Zależności do testów
 ├── README.md                   # Niniejsza dokumentacja
 └── ARCHITECTURE.md             # Dokumentacja architektoniczna
 ```
@@ -599,8 +678,8 @@ simple-issue-tracker/
   docker compose restart app
   ```
 
-### 3. Jak zresetować hasło administratora w produkcji?
-Możesz uruchomić interaktywną powłokę Pythona wewnątrz kontenera aplikacji:
+### 3. Jak zresetować hasło użytkownika lub administratora?
+Hasło dowolnego użytkownika ustawisz w panelu **Użytkownicy → Hasło** (potrzebne konto administratora). Jeśli nie masz dostępu do żadnego konta administratora, uruchom skrypt w kontenerze aplikacji (hasło min. 12 znaków; stare sesje tego konta przestaną działać):
 ```bash
 docker compose exec app python -c "
 import asyncio
@@ -627,8 +706,12 @@ Wystarczy pobrać najnowszy kod z repozytorium i uruchomić skrypt `deploy.sh`:
 ```bash
 cd /opt/simple-issue-tracker
 git pull origin main
-./deploy.sh
+./deploy.sh        # lub: sudo ./deploy.sh
 ```
+Skrypt przed migracją sam wykonuje backup bazy. Po aktualizacji, która zmienia sposób podpisywania sesji, użytkownicy mogą musieć zalogować się ponownie.
+
+### 5. „Zbyt wiele nieudanych prób logowania”
+Po 5 błędnych hasłach w ciągu 15 minut logowanie na dane konto z danego adresu IP jest blokowane na kwadrans. Licznik jest w pamięci aplikacji, więc zeruje go też restart: `docker compose restart app`.
 
 ---
 
