@@ -21,6 +21,9 @@
               <a href="/issues/{{ issue.id }}" class="issue-title-link">
                 {{ issue.title }}
               </a>
+              {% if issue.project %}
+              <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;">📁 {{ issue.project.name }}</div>
+              {% endif %}
               {% if issue.tags %}
               <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.35rem;">
                 {% for tag in issue.tags %}

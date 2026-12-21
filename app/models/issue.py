@@ -35,6 +35,13 @@ class Issue(Base):
         nullable=False,
         index=True
     )
+    # Optional; once set it never changes (enforced in IssueService)
+    project_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("projects.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True
+    )
     assignee_id: Mapped[int | None] = mapped_column(
         Integer,
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -60,6 +67,7 @@ class Issue(Base):
 
     # Relationships
     issue_type = relationship("IssueType", back_populates="issues", lazy="joined")
+    project = relationship("Project", back_populates="issues", lazy="joined")
     reporter = relationship(
         "User",
         foreign_keys=[reporter_id],

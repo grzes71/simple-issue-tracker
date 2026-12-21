@@ -5,7 +5,7 @@ Ostatnia aktualizacja: 2026-12-21. Poprzednia wersja (plan budowy od zera) jest 
 ## 1. Cel i zakres
 
 Prosty tracker zgłoszeń dla jednej osoby i kilku współpracowników, jedna instancja na VPS (OVH),
-jeden zespół, bez podziału na projekty. Każda nowa funkcja musi mieć konkretny powód wynikający
+jeden zespół. Zgłoszenia można grupować w proste projekty (nazwa, opis, dozwolone tagi). Każda nowa funkcja musi mieć konkretny powód wynikający
 z codziennego używania; w razie wątpliwości nie robimy jej (KISS/YAGNI).
 
 ## 2. Zrobione
@@ -18,6 +18,7 @@ z codziennego używania; w razie wątpliwości nie robimy jej (KISS/YAGNI).
 | Uprawnienia | role `ADMIN` i `USER`; edycja: zgłaszający i admin; status: także osoba przypisana; przypisywanie: admin; ochrona ostatniego admina | `test_issues.py`, `test_admin.py`, `test_csrf_and_permissions.py` |
 | Komentarze | Markdown (sanityzowany), edycja i usuwanie przez autora, moderacja przez admina | `test_comments.py`, `test_security.py` |
 | Załączniki | do zgłoszeń i komentarzy, limit 10 MB, miniatury WebP, typ ustalany po rozszerzeniu, podgląd inline tylko dla bezpiecznych formatów, nagłówki `nosniff` + CSP sandbox | `test_attachments.py`, `test_security_hardening.py` |
+| Projekty | panel admina (nazwa, opis, dozwolone tagi), najwyżej jeden projekt na zgłoszenie i bez zmiany po przypisaniu, tagi sprawdzane względem projektu, filtr listy | `test_projects.py` |
 | Administracja | użytkownicy (tworzenie, role, aktywacja), typy zgłoszeń | `test_admin.py` |
 | Wdrożenie | Docker (użytkownik bez roota, przypięte zależności), Caddy z HTTPS, HSTS, CSP i limitem 25 MB, `deploy.sh` z backupem przed migracją, `backup.sh` z opcjonalną kopią przez rclone | sprawdzone ręcznie lokalnie |
 
@@ -31,7 +32,7 @@ z codziennego używania; w razie wątpliwości nie robimy jej (KISS/YAGNI).
 
 | Funkcja | Dlaczego nie teraz | Kiedy wrócić |
 | --- | --- | --- |
-| Wiele projektów / przestrzeni | Jeden zespół, jedna lista wystarcza; tagi pokrywają podział tematyczny | Gdy pojawi się drugi, niezależny zespół |
+| Uprawnienia per projekt, archiwizacja i usuwanie projektów | Kilka osób widzi wszystko; projekt to tylko grupa zgłoszeń z listą tagów | Gdy pojawi się drugi, niezależny zespół |
 | Tablica Kanban, sprinty | Trzy statusy i filtry wystarczają przy kilku osobach | Gdy aktywnych zgłoszeń regularnie jest więcej niż ok. 50 |
 | Powiadomienia e-mail | Wymaga SMTP, szablonów i kolejki | Gdy ktoś realnie przegapia przypisania |
 | Publiczna rejestracja | Konta zakłada administrator | Nigdy dla tego zastosowania |

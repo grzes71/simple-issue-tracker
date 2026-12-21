@@ -496,9 +496,13 @@ a.user-badge:hover, a.user-badge.active {
 
 .filter-grid {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1fr 1fr auto;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 0.625rem;
   align-items: center;
+}
+
+.filter-search {
+  grid-column: span 2;
 }
 
 @media (max-width: 1024px) {
@@ -510,6 +514,9 @@ a.user-badge:hover, a.user-badge.active {
 @media (max-width: 640px) {
   .filter-grid {
     grid-template-columns: 1fr;
+  }
+  .filter-search {
+    grid-column: auto;
   }
 }
 

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}Projekty - Panel Administratora{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-title-group">
+    <h1 class="page-title">📁 Projekty</h1>
+    <p class="page-subtitle">Zgłoszenie w projekcie może mieć tylko tagi z listy dozwolonych tagów projektu</p>
+  </div>
+</div>
+
+{% if message %}
+<div class="alert alert-success"><span>{{ message }}</span></div>
+{% endif %}
+{% if error %}
+<div class="alert alert-danger"><span>{{ error }}</span></div>
+{% endif %}
+
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; align-items: start;">
+  <div class="card">
+    <div class="card-header">
+      <span style="font-weight: 600;">Projekty ({{ projects|length }})</span>
+    </div>
+    <div class="table-container">
+      <table class="issue-table">
+        <thead>
+          <tr>
+            <th>Nazwa</th>
+            <th>Opis</th>
+            <th>Dozwolone tagi</th>
+            <th style="text-align: right;">Akcje</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in projects %}
+          <tr>
+            <td><a href="/issues?project_id={{ p.id }}" class="issue-title-link"><strong>{{ p.name }}</strong></a></td>
+            <td style="color: var(--text-muted); font-size: 0.8125rem;">{{ p.description or '-' }}</td>
+            <td>
+              <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                {% for tag in p.allowed_tags %}
+                <span class="tag-pill">#{{ tag.name }}</span>
+                {% else %}
+                <span style="color: var(--text-muted); font-size: 0.8125rem; font-style: italic;">brak (zgłoszenia bez tagów)</span>
+                {% endfor %}
+              </div>
+            </td>
+            <td style="text-align: right;">
+              <details style="display: inline-block; text-align: left;">
+                <summary class="btn btn-secondary btn-sm" style="list-style: none;">Edytuj</summary>
+                <form action="/admin/projects/{{ p.id }}" method="post" style="margin-top: 0.5rem; display: grid; gap: 0.35rem; min-width: 260px;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="text" name="name" class="form-input" required maxlength="100" value="{{ p.name }}">
+                  <textarea name="description" class="form-textarea" rows="2" placeholder="Opis">{{ p.description or '' }}</textarea>
+                  <input type="text" name="tags" class="form-input" placeholder="Dozwolone tagi, po przecinku"
+                         value="{{ p.allowed_tags|map(attribute='name')|join(', ') }}">
+                  <button type="submit" class="btn btn-primary btn-sm">Zapisz</button>
+                </form>
+              </details>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" style="color: var(--text-muted); text-align: center;">Nie ma jeszcze żadnego projektu.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span style="font-weight: 600;">➕ Nowy projekt</span>
+    </div>
+    <div class="card-body">
+      <form action="/admin/projects" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-group">
+          <label for="name" class="form-label">Nazwa projektu *</label>
+          <input type="text" id="name" name="name" class="form-input" required maxlength="100"
+                 placeholder="np. Sklep internetowy" value="{{ form_name|default('', true) }}">
+        </div>
+        <div class="form-group">
+          <label for="description" class="form-label">Opis (opcjonalnie)</label>
+          <textarea id="description" name="description" class="form-textarea" rows="3"
+                    placeholder="Czego dotyczy projekt...">{{ form_description|default('', true) }}</textarea>
+        </div>
+        <div class="form-group">
+          <label for="tags" class="form-label">Dozwolone tagi (oddzielone przecinkami)</label>
+          <input type="text" id="tags" name="tags" class="form-input"
+                 placeholder="np. frontend, backend, płatności" value="{{ form_tags|default('', true) }}">
+          <span class="form-hint">Tylko te tagi będzie można dodać do zgłoszeń z tego projektu.</span>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">Utwórz projekt</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

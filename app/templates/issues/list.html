@@ -27,7 +27,7 @@
         hx-on::config-request="for (const key in event.detail.parameters) { const val = event.detail.parameters[key]; if (val === '' || val === null || val === undefined || (typeof val === 'string' && val.trim() === '')) delete event.detail.parameters[key]; }">
     <div class="filter-grid">
       <!-- Search Input -->
-      <div>
+      <div class="filter-search">
         <input type="text"
                id="search-input"
                name="search"
@@ -44,6 +44,17 @@
           <option value="OPEN" {% if status == 'OPEN' %}selected{% endif %}>OPEN</option>
           <option value="IN_PROGRESS" {% if status == 'IN_PROGRESS' %}selected{% endif %}>IN PROGRESS</option>
           <option value="CLOSED" {% if status == 'CLOSED' %}selected{% endif %}>CLOSED</option>
+        </select>
+      </div>
+
+      <!-- Project Filter -->
+      <div>
+        <select name="project_id" class="form-select">
+          <option value="">Projekt (Wszystkie)</option>
+          <option value="-1" {% if project_id == '-1' %}selected{% endif %}>[Bez projektu]</option>
+          {% for pr in projects %}
+          <option value="{{ pr.id }}" {% if project_id == pr.id|string %}selected{% endif %}>{{ pr.name }}</option>
+          {% endfor %}
         </select>
       </div>
 

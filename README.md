@@ -68,6 +68,7 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
   OPEN ↔ IN_PROGRESS ↔ CLOSED
   ```
 - Automatyczne rejestrowanie i czyszczenie daty zamknięcia (`closed_at`).
+- Opcjonalny **projekt**: można go wybrać przy tworzeniu albo raz później w edycji; po przypisaniu nie da się go zmienić.
 - Uprawnienia: edycję (tytuł, opis, typ, tagi) ma **Zgłaszający (Reporter)** i **Administrator**; status może zmieniać także **Przypisany (Assignee)**; osobę przypisaną zmienia tylko Administrator.
 
 ### 2. Wielokryterialne Filtrowanie i Wyszukiwanie
@@ -77,6 +78,7 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
 - Sortowanie: najnowsze lub ostatnio zmienione.
 - Filtrowanie wielowymiarowe:
   - Status (Aktywne, Wszystkie, `OPEN`, `IN_PROGRESS`, `CLOSED`)
+  - Projekt (w tym filtr "Bez projektu")
   - Typ zgłoszenia
   - Tag (etykieta)
   - Osoba przypisana (w tym filtr "Nieprzypisany")
@@ -95,7 +97,13 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
 - Konfigurowalne typy zgłoszeń (domyślnie: `Błąd`, `Funkcja`, `Zadanie`).
 - Możliwość dezaktywacji typu przez administratora (dezaktywowany typ nie jest dostępny przy tworzeniu nowych zgłoszeń, ale istniejące zadania zachowują swój typ).
 
-### 5. Załączniki do Zgłoszeń i Komentarzy (Attachments)
+### 5. Projekty
+- Administrator zarządza projektami w panelu „Projekty”: nazwa (unikalna), opis i lista dozwolonych tagów.
+- Zgłoszenie należy do najwyżej jednego projektu. Po przypisaniu projektu nie można go zmienić.
+- Zgłoszenie w projekcie może mieć tylko tagi z listy dozwolonych dla projektu (sprawdzane po stronie serwera, formularz podpowiada dozwolone tagi). Zgłoszenia bez projektu przyjmują dowolne tagi.
+- Z projektu nie można usunąć tagu, którego używa któreś z jego zgłoszeń.
+
+### 6. Załączniki do Zgłoszeń i Komentarzy (Attachments)
 - Dodawanie wielu plików jednocześnie zarówno do nowego zgłoszenia, edytowanego zgłoszenia, jak i do komentarzy.
 - Obsługa plików graficznych (PNG, JPEG, GIF, WebP) oraz dokumentów i archiwów (PDF, TXT, LOG, CSV, XLSX, ZIP, TAR, GZ).
 - **Automatyczne generowanie miniatur obrazów** z zachowaniem proporcji (Pillow) dla szybkiego ładowania list i dyskusji.
@@ -108,8 +116,9 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
   - Typ pliku jest ustalany po rozszerzeniu (typ podany przez przeglądarkę jest ignorowany). W przeglądarce otwierają się tylko bezpieczne formaty (PNG, JPEG, GIF, WebP, BMP, PDF, tekst); pozostałe, np. SVG i HTML, są zawsze pobierane jako plik.
 - **Zarządzanie uprawnieniami**: Autor może usunąć własny załącznik; Administrator ma uprawnienia moderacyjne do wszystkich załączników. Usunięcie rekordu bezpiecznie usuwa plik oryginalny i miniaturę z dysku.
 
-### 6. Panel Administratora i Role
+### 7. Panel Administratora i Role
 - Role w systemie: `admin` oraz `user`.
+- Zarządzanie projektami i typami zgłoszeń.
 - Zarządzanie użytkownikami (tworzenie kont, aktywacja/dezaktywacja kont, zmiana uprawnień).
 - Reset hasła użytkownika przez administratora (przycisk „Hasło” w panelu użytkowników); hasła mają minimum 12 znaków.
 - Użytkownik zmienia własne hasło w profilu; zmiana hasła wylogowuje wszystkie inne sesje.
@@ -592,6 +601,7 @@ pytest -v
 12. `tests/test_csrf_and_permissions.py` — Wymuszanie CSRF, uprawnienia osoby przypisanej, walidacja błędnych danych.
 13. `tests/test_quick_wins.py` — Reset hasła przez admina, strony błędów, domyślny widok aktywnych, skróty „Moje”, sortowanie, wyszukiwanie.
 14. `tests/test_migrations.py` — Spójność migracji Alembic z modelami.
+15. `tests/test_projects.py` — Panel projektów, dozwolone tagi, blokada zmiany projektu, filtr po projekcie.
 
 ---
 
@@ -611,6 +621,7 @@ simple-issue-tracker/
 │   │   ├── user.py             # Model User i UserRole (admin, user)
 │   │   ├── issue.py            # Model Issue i IssueStatus (OPEN, IN_PROGRESS, CLOSED)
 │   │   ├── issue_type.py       # Model IssueType
+│   │   ├── project.py          # Model Project i tabela project_tags (dozwolone tagi)
 │   │   ├── tag.py              # Model Tag i tabela asocjacyjna issue_tags
 │   │   ├── comment.py          # Model Comment
 │   │   └── attachment.py       # Model Attachment
@@ -620,6 +631,7 @@ simple-issue-tracker/
 │   │   ├── issue_service.py    # Obsługa zgłoszeń, przejść statusów i filtrów
 │   │   ├── comment_service.py  # Obsługa wątków komentarzy
 │   │   ├── issue_type_service.py # Obsługa typów zgłoszeń
+│   │   ├── project_service.py  # Projekty i ich dozwolone tagi
 │   │   ├── tag_service.py      # Obsługa etykiet tekstowych
 │   │   ├── attachment_service.py # Załączniki i ich uprawnienia
 │   │   └── storage_service.py  # Zapis plików, walidacja, miniatury
@@ -630,6 +642,7 @@ simple-issue-tracker/
 │   │   ├── attachments.py      # Pobieranie, podgląd i usuwanie załączników
 │   │   ├── admin_users.py      # Panel zarządzania użytkownikami i reset haseł
 │   │   ├── admin_types.py      # Panel zarządzania typami zgłoszeń
+│   │   ├── admin_projects.py   # Panel zarządzania projektami
 │   │   └── health.py           # Diagnostyka /health
 │   ├── templates/              # Szablony HTML Jinja2
 │   │   ├── base.html           # Główny layout, pasek nawigacji, motyw i HTMX

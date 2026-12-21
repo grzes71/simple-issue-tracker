@@ -11,6 +11,7 @@ from app.models.tag import Tag, issue_tags
 from app.models.comment import Comment
 from app.services.tag_service import TagService
 from app.services.issue_type_service import IssueTypeService
+from app.services.project_service import ProjectService
 
 MAX_TITLE_LENGTH = 255  # matches Issue.title column
 
@@ -32,6 +33,18 @@ class IssueService:
         if user.role == UserRole.ADMIN:
             return True
         return issue.reporter_id == user.id
+
+    @staticmethod
+    async def _resolve_tags(session: AsyncSession, project, raw_tags):
+        """Tags for an issue; with a project only its allowed tags are accepted."""
+        if project is not None:
+            not_allowed = ProjectService.disallowed_tags(project, TagService.parse_names(raw_tags))
+            if not_allowed:
+                allowed = ", ".join(t.name for t in project.allowed_tags) or "brak"
+                raise IssueServiceException(
+                    f"Tagi spoza projektu '{project.name}': {', '.join(not_allowed)}. Dozwolone: {allowed}."
+                )
+        return await TagService.get_or_create_tags(session, raw_tags)
 
     @staticmethod
     def can_change_status(user: User, issue: Issue) -> bool:
@@ -71,7 +84,8 @@ class IssueService:
         reporter: User,
         description: Optional[str] = None,
         assignee_id: Optional[int] = None,
-        raw_tags: Optional[str | List[str]] = None
+        raw_tags: Optional[str | List[str]] = None,
+        project_id: Optional[int] = None
     ) -> Issue:
         if not reporter or not reporter.is_active:
             raise IssueServiceException("Nieaktywny użytkownik nie może tworzyć zgłoszeń.")
@@ -92,7 +106,13 @@ class IssueService:
             if not assignee or not assignee.is_active:
                 raise IssueServiceException("Przypisany użytkownik nie istnieje lub jest nieaktywny.")
 
-        tags = await TagService.get_or_create_tags(session, raw_tags)
+        project = None
+        if project_id:
+            project = await ProjectService.get_by_id(session, project_id)
+            if not project:
+                raise IssueServiceException("Wybrany projekt nie istnieje.")
+
+        tags = await IssueService._resolve_tags(session, project, raw_tags)
 
         issue = Issue(
             title=clean_title,
@@ -101,6 +121,7 @@ class IssueService:
             status=IssueStatus.OPEN,
             reporter_id=reporter.id,
             assignee_id=assignee_id if assignee_id else None,
+            project_id=project.id if project else None,
             tags=tags
         )
         session.add(issue)
@@ -117,7 +138,8 @@ class IssueService:
         issue_type_id: int,
         description: Optional[str] = None,
         assignee_id: Optional[int] = None,
-        raw_tags: Optional[str | List[str]] = None
+        raw_tags: Optional[str | List[str]] = None,
+        project_id: Optional[int] = None
     ) -> Issue:
         issue = await IssueService.get_by_id(session, issue_id)
         if not issue:
@@ -140,9 +162,20 @@ class IssueService:
         if issue.issue_type_id != issue_type_id and not issue_type.is_active:
             raise IssueServiceException("Nie można zmienić typu na nieaktywny.")
 
-        tags = await TagService.get_or_create_tags(session, raw_tags)
+        # The project can be chosen once; after that it is fixed.
+        # project_id=None means "no change" (a locked field is not submitted by the form).
+        project = issue.project
+        if project_id and project_id != issue.project_id:
+            if issue.project_id is not None:
+                raise IssueServiceException("Projektu zgłoszenia nie można zmienić po jego przypisaniu.")
+            project = await ProjectService.get_by_id(session, project_id)
+            if not project:
+                raise IssueServiceException("Wybrany projekt nie istnieje.")
+
+        tags = await IssueService._resolve_tags(session, project, raw_tags)
 
         issue.title = clean_title
+        issue.project_id = project.id if project else None
         issue.description = description.strip() if description else None
         issue.issue_type_id = issue_type_id
         issue.tags = tags
@@ -242,7 +275,8 @@ class IssueService:
         reporter_id: Optional[int] = None,
         page: int = 1,
         page_size: int = 20,
-        sort: str = SORT_NEWEST
+        sort: str = SORT_NEWEST,
+        project_id: Optional[int] = None
     ) -> Tuple[Sequence[Issue], int, int]:
         """
         Returns (issues, total_count, total_pages) with multi-criteria AND filtering.
@@ -282,6 +316,12 @@ class IssueService:
         if reporter_id is not None and reporter_id > 0:
             conditions.append(Issue.reporter_id == reporter_id)
 
+        if project_id is not None:
+            if project_id == -1:  # -1 represents "no project"
+                conditions.append(Issue.project_id.is_(None))
+            elif project_id > 0:
+                conditions.append(Issue.project_id == project_id)
+
         if tag_id is not None and tag_id > 0:
             conditions.append(
                 Issue.id.in_(
@@ -306,6 +346,7 @@ class IssueService:
                 joinedload(Issue.issue_type),
                 joinedload(Issue.reporter),
                 joinedload(Issue.assignee),
+                joinedload(Issue.project),
                 selectinload(Issue.tags)
             )
             .order_by(*(
