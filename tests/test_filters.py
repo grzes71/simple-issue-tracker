@@ -135,11 +135,15 @@ async def test_issues_table_endpoint_filtering_and_pagination(
     )
     await IssueService.update_status(test_db, i3.id, IssueStatus.CLOSED, admin_user)
 
-    # 1. /issues/table with no filters
+    # 1. /issues/table with no filters: closed issues are hidden by default
     res = await client.get("/issues/table")
     assert res.status_code == 200
     assert "Błąd autoryzacji sesji" in res.text
     assert "Nowy widok raportów" in res.text
+    assert "Poprawa nawigacji" not in res.text
+
+    # 1b. status=ALL shows closed ones too
+    res = await client.get("/issues/table?status=ALL")
     assert "Poprawa nawigacji" in res.text
 
     # 2. /issues/table?status=OPEN
@@ -150,7 +154,7 @@ async def test_issues_table_endpoint_filtering_and_pagination(
     assert "Poprawa nawigacji" not in res.text
 
     # 3. /issues/table?type_id=1
-    res = await client.get("/issues/table?type_id=1")
+    res = await client.get("/issues/table?type_id=1&status=ALL")
     assert res.status_code == 200
     assert "Błąd autoryzacji sesji" in res.text
     assert "Poprawa nawigacji" in res.text
@@ -164,7 +168,7 @@ async def test_issues_table_endpoint_filtering_and_pagination(
     assert "Nowy widok raportów" not in res.text
 
     # 5. /issues/table?assignee_id=<valid id>
-    res = await client.get(f"/issues/table?assignee_id={regular_user.id}")
+    res = await client.get(f"/issues/table?assignee_id={regular_user.id}&status=ALL")
     assert res.status_code == 200
     assert "Nowy widok raportów" in res.text
     assert "Poprawa nawigacji" in res.text
@@ -184,7 +188,7 @@ async def test_issues_table_endpoint_filtering_and_pagination(
     assert "Błąd autoryzacji sesji" not in res.text
 
     # 8. search works
-    res = await client.get("/issues/table?search=nawigacji")
+    res = await client.get("/issues/table?search=nawigacji&status=ALL")
     assert res.status_code == 200
     assert "Poprawa nawigacji" in res.text
     assert "Nowy widok raportów" not in res.text

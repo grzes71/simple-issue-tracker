@@ -1,4 +1,5 @@
 from typing import Optional
+from urllib.parse import urlencode
 from fastapi import APIRouter, Request, Depends, Form, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -120,3 +121,18 @@ async def update_user_role(
             url=f"/admin/users?error={exc}",
             status_code=status.HTTP_302_FOUND
         )
+
+@router.post("/{user_id}/password")
+async def reset_user_password(
+    user_id: int,
+    new_password: str = Form(...),
+    current_user: User = Depends(get_current_admin_user),
+    _csrf: bool = Depends(verify_csrf_dependency),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        user = await UserService.admin_reset_password(db, user_id, new_password)
+        query = {"message": f"Ustawiono nowe hasło dla {user.name}. Przekaż je użytkownikowi; może je zmienić w profilu."}
+    except UserServiceException as exc:
+        query = {"error": str(exc)}
+    return RedirectResponse(url=f"/admin/users?{urlencode(query)}", status_code=status.HTTP_302_FOUND)

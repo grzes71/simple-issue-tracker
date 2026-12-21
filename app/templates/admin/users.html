@@ -80,6 +80,15 @@
                 </button>
                 {% endif %}
               </form>
+              <details style="display: inline-block; text-align: left; margin-left: 0.25rem;">
+                <summary class="btn btn-secondary btn-sm" style="list-style: none;" title="Ustaw nowe hasło">Hasło</summary>
+                <form action="/admin/users/{{ u.id }}/password" method="post" style="margin-top: 0.5rem; display: flex; gap: 0.25rem;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="text" name="new_password" class="form-input" required minlength="12" autocomplete="off"
+                         placeholder="Nowe hasło (min. 12 znaków)" style="padding: 0.2rem 0.4rem; font-size: 0.75rem;">
+                  <button type="submit" class="btn btn-primary btn-sm">Ustaw</button>
+                </form>
+              </details>
             </td>
           </tr>
           {% endfor %}
@@ -109,7 +118,7 @@
 
         <div class="form-group">
           <label for="password" class="form-label">Hasło początkowe *</label>
-          <input type="password" id="password" name="password" class="form-input" required placeholder="Minimum 6 znaków">
+          <input type="password" id="password" name="password" class="form-input" required minlength="12" placeholder="Minimum 12 znaków">
         </div>
 
         <div class="form-group">

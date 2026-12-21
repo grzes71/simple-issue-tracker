@@ -1,4 +1,5 @@
 from typing import Optional, List
+from urllib.parse import urlencode
 from fastapi import APIRouter, Request, Depends, Form, File, UploadFile, HTTPException, status, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,7 +8,7 @@ from app.core.config import settings
 from app.core.security import generate_csrf_token
 from app.models.user import User
 from app.models.issue import IssueStatus
-from app.services.issue_service import IssueService, IssueServiceException
+from app.services.issue_service import IssueService, IssueServiceException, STATUS_ACTIVE, SORT_NEWEST, SORT_UPDATED
 from app.services.issue_type_service import IssueTypeService
 from app.services.user_service import UserService
 from app.services.tag_service import TagService
@@ -34,6 +35,44 @@ def _get_csrf(request: Request) -> str:
 async def root():
     return RedirectResponse(url="/issues", status_code=status.HTTP_302_FOUND)
 
+async def _issue_list_context(
+    db: AsyncSession,
+    search: Optional[str],
+    status: Optional[str],
+    type_id: Optional[int],
+    tag_id: Optional[int],
+    assignee_id: Optional[int],
+    reporter_id: Optional[int],
+    sort: Optional[str],
+    page: int,
+) -> dict:
+    status = status or STATUS_ACTIVE  # closed issues are hidden unless asked for
+    sort = sort if sort in (SORT_NEWEST, SORT_UPDATED) else SORT_NEWEST
+    issues, total_count, total_pages = await IssueService.list_issues(
+        db, search=search, status=status, type_id=type_id,
+        tag_id=tag_id, assignee_id=assignee_id, reporter_id=reporter_id,
+        page=page, page_size=20, sort=sort
+    )
+    filters = {
+        "search": search or "",
+        "status": status,
+        "type_id": str(type_id) if type_id is not None else "",
+        "tag_id": str(tag_id) if tag_id is not None else "",
+        "assignee_id": str(assignee_id) if assignee_id is not None else "",
+        "reporter_id": str(reporter_id) if reporter_id is not None else "",
+        "sort": sort,
+    }
+    return {
+        "issues": issues,
+        "total_count": total_count,
+        "total_pages": total_pages,
+        "current_page": page,
+        # Properly encoded query string for pagination links
+        "filter_query": urlencode({k: v for k, v in filters.items() if v}),
+        **filters,
+    }
+
+
 @router.get("/issues", response_class=HTMLResponse)
 async def list_issues_view(
     request: Request,
@@ -43,20 +82,12 @@ async def list_issues_view(
     tag_id: Optional[int] = Query(None),
     assignee_id: Optional[int] = Query(None),
     reporter_id: Optional[int] = Query(None),
+    sort: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db)
 ):
-    issues, total_count, total_pages = await IssueService.list_issues(
-        db, search=search, status=status, type_id=type_id,
-        tag_id=tag_id, assignee_id=assignee_id, reporter_id=reporter_id,
-        page=page, page_size=20
-    )
-
-    issue_types = await IssueTypeService.list_all(db)
-    tags = await TagService.list_all(db)
-    users = await UserService.list_all(db)
-
+    context = await _issue_list_context(db, search, status, type_id, tag_id, assignee_id, reporter_id, sort, page)
     templates = request.app.state.templates
     return templates.TemplateResponse(
         request=request,
@@ -65,21 +96,13 @@ async def list_issues_view(
             "current_user": current_user,
             "active_page": "issues",
             "csrf_token": _get_csrf(request),
-            "issues": issues,
-            "total_count": total_count,
-            "total_pages": total_pages,
-            "current_page": page,
-            "search": search or "",
-            "status": status or "",
-            "type_id": str(type_id) if type_id is not None else "",
-            "tag_id": str(tag_id) if tag_id is not None else "",
-            "assignee_id": str(assignee_id) if assignee_id is not None else "",
-            "reporter_id": str(reporter_id) if reporter_id is not None else "",
-            "issue_types": issue_types,
-            "tags": tags,
-            "users": users
+            "issue_types": await IssueTypeService.list_all(db),
+            "tags": await TagService.list_all(db),
+            "users": await UserService.list_all(db),
+            **context,
         }
     )
+
 
 @router.get("/issues/table", response_class=HTMLResponse)
 async def list_issues_table_partial(
@@ -90,33 +113,17 @@ async def list_issues_table_partial(
     tag_id: Optional[int] = Query(None),
     assignee_id: Optional[int] = Query(None),
     reporter_id: Optional[int] = Query(None),
+    sort: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db)
 ):
-    issues, total_count, total_pages = await IssueService.list_issues(
-        db, search=search, status=status, type_id=type_id,
-        tag_id=tag_id, assignee_id=assignee_id, reporter_id=reporter_id,
-        page=page, page_size=20
-    )
-
+    context = await _issue_list_context(db, search, status, type_id, tag_id, assignee_id, reporter_id, sort, page)
     templates = request.app.state.templates
     return templates.TemplateResponse(
         request=request,
         name="issues/_table.html",
-        context={
-            "current_user": current_user,
-            "issues": issues,
-            "total_count": total_count,
-            "total_pages": total_pages,
-            "current_page": page,
-            "search": search or "",
-            "status": status or "",
-            "type_id": str(type_id) if type_id is not None else "",
-            "tag_id": str(tag_id) if tag_id is not None else "",
-            "assignee_id": str(assignee_id) if assignee_id is not None else "",
-            "reporter_id": str(reporter_id) if reporter_id is not None else "",
-        }
+        context={"current_user": current_user, **context}
     )
 
 @router.get("/issues/new", response_class=HTMLResponse)

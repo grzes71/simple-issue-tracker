@@ -14,6 +14,12 @@ from app.services.issue_type_service import IssueTypeService
 
 MAX_TITLE_LENGTH = 255  # matches Issue.title column
 
+# List filters beyond single statuses
+STATUS_ACTIVE = "ACTIVE"  # OPEN + IN_PROGRESS, the default view
+STATUS_ALL = "ALL"
+SORT_NEWEST = "newest"
+SORT_UPDATED = "updated"
+
 
 class IssueServiceException(Exception):
     pass
@@ -235,26 +241,32 @@ class IssueService:
         assignee_id: Optional[int] = None,
         reporter_id: Optional[int] = None,
         page: int = 1,
-        page_size: int = 20
+        page_size: int = 20,
+        sort: str = SORT_NEWEST
     ) -> Tuple[Sequence[Issue], int, int]:
         """
         Returns (issues, total_count, total_pages) with multi-criteria AND filtering.
+        status: a single IssueStatus value, STATUS_ACTIVE (open + in progress) or STATUS_ALL.
         """
         conditions = []
 
         if search and search.strip():
-            search_term = f"%{search.strip()}%"
+            # Treat % and _ typed by the user literally, not as LIKE wildcards
+            escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            search_term = f"%{escaped}%"
             conditions.append(
                 or_(
-                    Issue.title.ilike(search_term),
-                    Issue.description.ilike(search_term)
+                    Issue.title.ilike(search_term, escape="\\"),
+                    Issue.description.ilike(search_term, escape="\\")
                 )
             )
 
-        if status and status.strip():
+        status_value = (status or "").strip().upper()
+        if status_value == STATUS_ACTIVE:
+            conditions.append(Issue.status.in_([IssueStatus.OPEN, IssueStatus.IN_PROGRESS]))
+        elif status_value and status_value != STATUS_ALL:
             try:
-                status_enum = IssueStatus(status.strip().upper())
-                conditions.append(Issue.status == status_enum)
+                conditions.append(Issue.status == IssueStatus(status_value))
             except ValueError:
                 pass
 
@@ -296,7 +308,9 @@ class IssueService:
                 joinedload(Issue.assignee),
                 selectinload(Issue.tags)
             )
-            .order_by(Issue.id.desc())
+            .order_by(*(
+                (Issue.updated_at.desc(), Issue.id.desc()) if sort == SORT_UPDATED else (Issue.id.desc(),)
+            ))
             .offset(offset)
             .limit(page_size)
         )
