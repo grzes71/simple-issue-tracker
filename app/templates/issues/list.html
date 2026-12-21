@@ -8,7 +8,9 @@
     <h1 class="page-title">Zgłoszenia</h1>
     <p class="page-subtitle">Zarządzaj błędami, zadaniami i nowymi funkcjonalnościami</p>
   </div>
-  <div>
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <a href="/issues?assignee_id={{ current_user.id }}" class="btn btn-secondary">👤 Przypisane do mnie</a>
+    <a href="/issues?reporter_id={{ current_user.id }}" class="btn btn-secondary">✍️ Zgłoszone przeze mnie</a>
     <a href="/issues/new" class="btn btn-primary">
       ➕ Nowe zgłoszenie
     </a>
@@ -37,7 +39,8 @@
       <!-- Status Filter -->
       <div>
         <select name="status" class="form-select">
-          <option value="">Status (Wszystkie)</option>
+          <option value="ACTIVE" {% if status == 'ACTIVE' %}selected{% endif %} title="Otwarte i w toku">Aktywne</option>
+          <option value="ALL" {% if status == 'ALL' %}selected{% endif %}>Wszystkie</option>
           <option value="OPEN" {% if status == 'OPEN' %}selected{% endif %}>OPEN</option>
           <option value="IN_PROGRESS" {% if status == 'IN_PROGRESS' %}selected{% endif %}>IN PROGRESS</option>
           <option value="CLOSED" {% if status == 'CLOSED' %}selected{% endif %}>CLOSED</option>
@@ -82,6 +85,14 @@
           {% for u in users %}
           <option value="{{ u.id }}" {% if reporter_id == u.id|string %}selected{% endif %}>{{ u.name }}</option>
           {% endfor %}
+        </select>
+      </div>
+
+      <!-- Sort Order -->
+      <div>
+        <select name="sort" class="form-select">
+          <option value="newest" {% if sort == 'newest' %}selected{% endif %}>Najnowsze</option>
+          <option value="updated" {% if sort == 'updated' %}selected{% endif %}>Ostatnio zmienione</option>
         </select>
       </div>
 

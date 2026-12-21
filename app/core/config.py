@@ -1,6 +1,14 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
+from pydantic import Field, model_validator
 import os
+
+# Values published in this repository; never acceptable in production.
+_DEFAULT_SECRET_KEYS = {
+    "development-secret-key-change-in-production-min-32-chars",
+    "change-this-to-a-very-secure-random-secret-key-at-least-32-chars",
+}
+_DEFAULT_ADMIN_PASSWORDS = {"AdminPassword123!", "AdminSecurePassword123!"}
+
 
 class Settings(BaseSettings):
     DATABASE_URL: str = Field(
@@ -33,6 +41,20 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore"
     )
+
+    @model_validator(mode="after")
+    def _check_production_secrets(self) -> "Settings":
+        """Refuse to start in production with publicly known default secrets."""
+        if not self.is_production:
+            return self
+        problems = []
+        if self.SECRET_KEY in _DEFAULT_SECRET_KEYS or len(self.SECRET_KEY) < 32:
+            problems.append("SECRET_KEY must be a unique random value of at least 32 characters")
+        if self.ADMIN_PASSWORD in _DEFAULT_ADMIN_PASSWORDS or len(self.ADMIN_PASSWORD) < 12:
+            problems.append("ADMIN_PASSWORD must be changed from the default (min. 12 characters)")
+        if problems:
+            raise ValueError("Insecure production configuration: " + "; ".join(problems))
+        return self
 
     @property
     def is_production(self) -> bool:

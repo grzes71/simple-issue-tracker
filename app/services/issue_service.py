@@ -12,6 +12,15 @@ from app.models.comment import Comment
 from app.services.tag_service import TagService
 from app.services.issue_type_service import IssueTypeService
 
+MAX_TITLE_LENGTH = 255  # matches Issue.title column
+
+# List filters beyond single statuses
+STATUS_ACTIVE = "ACTIVE"  # OPEN + IN_PROGRESS, the default view
+STATUS_ALL = "ALL"
+SORT_NEWEST = "newest"
+SORT_UPDATED = "updated"
+
+
 class IssueServiceException(Exception):
     pass
 
@@ -23,6 +32,17 @@ class IssueService:
         if user.role == UserRole.ADMIN:
             return True
         return issue.reporter_id == user.id
+
+    @staticmethod
+    def can_change_status(user: User, issue: Issue) -> bool:
+        """Reporter, assignee and admins may move an issue between statuses."""
+        if IssueService.can_edit(user, issue):
+            return True
+        return bool(user and user.is_active and issue.assignee_id == user.id)
+
+    @staticmethod
+    def can_assign(user: User) -> bool:
+        return bool(user and user.is_active and user.role == UserRole.ADMIN)
 
     @staticmethod
     async def get_by_id(session: AsyncSession, issue_id: int) -> Optional[Issue]:
@@ -59,6 +79,8 @@ class IssueService:
         clean_title = title.strip() if title else ""
         if not clean_title:
             raise IssueServiceException("Tytuł zgłoszenia jest wymagany.")
+        if len(clean_title) > MAX_TITLE_LENGTH:
+            raise IssueServiceException(f"Tytuł może mieć najwyżej {MAX_TITLE_LENGTH} znaków.")
 
         issue_type = await IssueTypeService.get_by_id(session, issue_type_id)
         if not issue_type or not issue_type.is_active:
@@ -107,6 +129,8 @@ class IssueService:
         clean_title = title.strip() if title else ""
         if not clean_title:
             raise IssueServiceException("Tytuł zgłoszenia jest wymagany.")
+        if len(clean_title) > MAX_TITLE_LENGTH:
+            raise IssueServiceException(f"Tytuł może mieć najwyżej {MAX_TITLE_LENGTH} znaków.")
 
         # Check issue type exists
         issue_type = await IssueTypeService.get_by_id(session, issue_type_id)
@@ -153,7 +177,7 @@ class IssueService:
         if not issue:
             raise IssueServiceException("Zgłoszenie nie istnieje.")
 
-        if not IssueService.can_edit(current_user, issue):
+        if not IssueService.can_change_status(current_user, issue):
             raise IssueServiceException("Brak uprawnień do zmiany statusu tego zgłoszenia.")
 
         valid_transitions = {
@@ -190,7 +214,7 @@ class IssueService:
         if not issue:
             raise IssueServiceException("Zgłoszenie nie istnieje.")
 
-        if current_user.role != UserRole.ADMIN:
+        if not IssueService.can_assign(current_user):
             raise IssueServiceException("Brak uprawnień do zmiany osoby przypisanej.")
 
         if assignee_id:
@@ -217,26 +241,32 @@ class IssueService:
         assignee_id: Optional[int] = None,
         reporter_id: Optional[int] = None,
         page: int = 1,
-        page_size: int = 20
+        page_size: int = 20,
+        sort: str = SORT_NEWEST
     ) -> Tuple[Sequence[Issue], int, int]:
         """
         Returns (issues, total_count, total_pages) with multi-criteria AND filtering.
+        status: a single IssueStatus value, STATUS_ACTIVE (open + in progress) or STATUS_ALL.
         """
         conditions = []
 
         if search and search.strip():
-            search_term = f"%{search.strip()}%"
+            # Treat % and _ typed by the user literally, not as LIKE wildcards
+            escaped = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            search_term = f"%{escaped}%"
             conditions.append(
                 or_(
-                    Issue.title.ilike(search_term),
-                    Issue.description.ilike(search_term)
+                    Issue.title.ilike(search_term, escape="\\"),
+                    Issue.description.ilike(search_term, escape="\\")
                 )
             )
 
-        if status and status.strip():
+        status_value = (status or "").strip().upper()
+        if status_value == STATUS_ACTIVE:
+            conditions.append(Issue.status.in_([IssueStatus.OPEN, IssueStatus.IN_PROGRESS]))
+        elif status_value and status_value != STATUS_ALL:
             try:
-                status_enum = IssueStatus(status.strip().upper())
-                conditions.append(Issue.status == status_enum)
+                conditions.append(Issue.status == IssueStatus(status_value))
             except ValueError:
                 pass
 
@@ -278,7 +308,9 @@ class IssueService:
                 joinedload(Issue.assignee),
                 selectinload(Issue.tags)
             )
-            .order_by(Issue.id.desc())
+            .order_by(*(
+                (Issue.updated_at.desc(), Issue.id.desc()) if sort == SORT_UPDATED else (Issue.id.desc(),)
+            ))
             .offset(offset)
             .limit(page_size)
         )

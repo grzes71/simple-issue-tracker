@@ -496,7 +496,7 @@ a.user-badge:hover, a.user-badge.active {
 
 .filter-grid {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1fr auto;
+  grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1fr 1fr auto;
   gap: 0.625rem;
   align-items: center;
 }

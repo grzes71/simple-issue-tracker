@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.comment import Comment
+from app.models.issue import Issue
 from app.models.user import User, UserRole
 
 class CommentServiceException(Exception):
@@ -45,10 +46,17 @@ class CommentService:
         if not clean_content:
             raise CommentServiceException("Treść komentarza nie może być pusta.")
 
+        issue_exists = await session.scalar(select(Issue.id).where(Issue.id == issue_id))
+        if not issue_exists:
+            raise CommentServiceException("Zgłoszenie nie istnieje.")
+
+        now = datetime.now(timezone.utc)
         comment = Comment(
             issue_id=issue_id,
             author_id=author.id,
-            content=clean_content
+            content=clean_content,
+            created_at=now,
+            updated_at=now,  # identical timestamps mean "never edited"
         )
         session.add(comment)
         await session.commit()

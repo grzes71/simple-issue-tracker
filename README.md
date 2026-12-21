@@ -68,7 +68,7 @@ Simple Issue Tracker to lekka aplikacja webowa typu **Server-Rendered**, która 
   OPEN ↔ IN_PROGRESS ↔ CLOSED
   ```
 - Automatyczne rejestrowanie i czyszczenie daty zamknięcia (`closed_at`).
-- Uprawnienia do edycji zgłoszenia: **Zgłaszający (Reporter)**, **Przypisany (Assignee)** oraz **Administrator**.
+- Uprawnienia: edycję (tytuł, opis, typ, tagi) ma **Zgłaszający (Reporter)** i **Administrator**; status może zmieniać także **Przypisany (Assignee)**; osobę przypisaną zmienia tylko Administrator.
 
 ### 2. Wielokryterialne Filtrowanie i Wyszukiwanie
 - Dynamiczna wyszukiwarka pełnotekstowa (przeszukuje tytuł i opis z debouncingiem w czasie rzeczywistym).
@@ -175,7 +175,7 @@ source .venv/bin/activate
 
 ```bash
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # zależności aplikacji + narzędzia testowe
 ```
 
 ---
@@ -297,11 +297,10 @@ DOMAIN=tracker.twojadomena.pl
 
 # Baza Danych PostgreSQL wewnątrz Dockera
 POSTGRES_USER=issue_admin
-POSTGRES_PASSWORD=BardzoTrudneLosoweHasloDoBazy123!_WygenerujWlasne
+# Tylko litery i cyfry (hasło trafia do adresu URL bazy), np.: openssl rand -hex 24
+POSTGRES_PASSWORD=WygenerujWlasneLosoweHaslo0123456789
 POSTGRES_DB=issue_tracker_prod
-
-# Połączenie dla aplikacji (używa nazwy usługi 'postgres' z docker-compose)
-DATABASE_URL=postgresql+asyncpg://issue_admin:BardzoTrudneLosoweHasloDoBazy123!_WygenerujWlasne@postgres:5432/issue_tracker_prod
+# DATABASE_URL nie jest potrzebny: docker-compose buduje go z powyższych zmiennych.
 
 # Długi, losowy klucz szyfrowania (możesz wygenerować np. poleceniem: openssl rand -hex 32)
 SECRET_KEY=e8a49c28bf1e4f2081d6d84f88125cf17b9b1836109f3e53612b7a0d4c1b9f4a
@@ -311,9 +310,13 @@ ADMIN_EMAIL=admin@twojadomena.pl
 ADMIN_PASSWORD=BezpieczneHasloAdministratora2026!
 ADMIN_NAME=Główny Administrator
 
-# Środowisko
+# Środowisko: "production" włącza ciasteczka Secure i blokuje start
+# z domyślnymi wartościami SECRET_KEY / ADMIN_PASSWORD
 ENVIRONMENT=production
 PORT=8000
+
+# Opcjonalnie: zdalna kopia backupów przez rclone (np. OVH Object Storage)
+# BACKUP_RCLONE_REMOTE=ovh-s3:issue-tracker-backups
 ```
 
 ---
@@ -321,10 +324,11 @@ PORT=8000
 ### Krok 4: Uruchomienie wdrożenia (deploy.sh)
 
 W repozytorium znajduje się zautomatyzowany skrypt `deploy.sh`, który:
-1. Weryfikuje obecność pliku `.env`.
+1. Weryfikuje plik `.env` (musi zawierać `ENVIRONMENT=production` i publiczną `DOMAIN`).
 2. Buduje obraz aplikacji (`Dockerfile`).
-3. Uruchamia kontenery PostgreSQL, FastAPI oraz Caddy w trybie odłączonym (`-d`).
-4. Wykonuje migracje bazy danych za pomocą `alembic upgrade head`.
+3. Uruchamia PostgreSQL i czeka, aż będzie gotowy.
+4. Robi backup istniejącej bazy (`backup.sh`), a następnie migracje `alembic upgrade head`.
+5. Uruchamia aplikację i Caddy, po czym wyświetla wynik `/health`.
 
 Nadaj uprawnienia do wykonania i uruchom skrypt:
 
@@ -450,10 +454,11 @@ W przypadku awarii, odzyskiwania po katastrofie lub migracji serwera:
 
 ```bash
 # 1. Przywrócenie bazy PostgreSQL
-gunzip < backups/issue_tracker_db_YYYYMMDD_HHMMSS.sql.gz | docker compose exec -T postgres psql -U postgres -d issue_tracker
+# (użyj POSTGRES_USER / POSTGRES_DB z pliku .env)
+gunzip < backups/issue_tracker_db_YYYYMMDD_HHMMSS.sql.gz | docker compose exec -T postgres psql -U issue_admin -d issue_tracker_prod
 
 # 2. Przywrócenie wolumenu załączników
-docker run --rm -i -v simple-issue-tracker_uploads_data:/data alpine tar -xzf - -C /data < backups/issue_tracker_uploads_YYYYMMDD_HHMMSS.tar.gz
+docker compose run --rm --no-deps -T --entrypoint tar app -xzf - -C /data < backups/issue_tracker_uploads_YYYYMMDD_HHMMSS.tar.gz
 ```
 
 ---
@@ -504,6 +509,7 @@ Repozytorium zawiera kompletny zestaw testów jednostkowych, integracyjnych i be
 ### Uruchomienie wszystkich testów:
 
 ```bash
+pip install -r requirements-dev.txt
 pytest -v
 ```
 

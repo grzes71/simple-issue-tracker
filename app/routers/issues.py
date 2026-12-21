@@ -1,4 +1,5 @@
 from typing import Optional, List
+from urllib.parse import urlencode
 from fastapi import APIRouter, Request, Depends, Form, File, UploadFile, HTTPException, status, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,7 +8,7 @@ from app.core.config import settings
 from app.core.security import generate_csrf_token
 from app.models.user import User
 from app.models.issue import IssueStatus
-from app.services.issue_service import IssueService, IssueServiceException
+from app.services.issue_service import IssueService, IssueServiceException, STATUS_ACTIVE, SORT_NEWEST, SORT_UPDATED
 from app.services.issue_type_service import IssueTypeService
 from app.services.user_service import UserService
 from app.services.tag_service import TagService
@@ -16,6 +17,16 @@ from app.routers.deps import get_current_active_user, verify_csrf_dependency
 
 router = APIRouter(tags=["issues"])
 
+def _parse_optional_id(value) -> Optional[int]:
+    """Form/JSON id field: empty means None, anything non-numeric is a 400, not a 500."""
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        return int(str(value).strip())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Nieprawidłowy identyfikator użytkownika.")
+
+
 def _get_csrf(request: Request) -> str:
     session_token = request.cookies.get(settings.SESSION_COOKIE_NAME, "")
     return generate_csrf_token(session_token) if session_token else ""
@@ -23,6 +34,44 @@ def _get_csrf(request: Request) -> str:
 @router.get("/", response_class=RedirectResponse)
 async def root():
     return RedirectResponse(url="/issues", status_code=status.HTTP_302_FOUND)
+
+async def _issue_list_context(
+    db: AsyncSession,
+    search: Optional[str],
+    status: Optional[str],
+    type_id: Optional[int],
+    tag_id: Optional[int],
+    assignee_id: Optional[int],
+    reporter_id: Optional[int],
+    sort: Optional[str],
+    page: int,
+) -> dict:
+    status = status or STATUS_ACTIVE  # closed issues are hidden unless asked for
+    sort = sort if sort in (SORT_NEWEST, SORT_UPDATED) else SORT_NEWEST
+    issues, total_count, total_pages = await IssueService.list_issues(
+        db, search=search, status=status, type_id=type_id,
+        tag_id=tag_id, assignee_id=assignee_id, reporter_id=reporter_id,
+        page=page, page_size=20, sort=sort
+    )
+    filters = {
+        "search": search or "",
+        "status": status,
+        "type_id": str(type_id) if type_id is not None else "",
+        "tag_id": str(tag_id) if tag_id is not None else "",
+        "assignee_id": str(assignee_id) if assignee_id is not None else "",
+        "reporter_id": str(reporter_id) if reporter_id is not None else "",
+        "sort": sort,
+    }
+    return {
+        "issues": issues,
+        "total_count": total_count,
+        "total_pages": total_pages,
+        "current_page": page,
+        # Properly encoded query string for pagination links
+        "filter_query": urlencode({k: v for k, v in filters.items() if v}),
+        **filters,
+    }
+
 
 @router.get("/issues", response_class=HTMLResponse)
 async def list_issues_view(
@@ -33,20 +82,12 @@ async def list_issues_view(
     tag_id: Optional[int] = Query(None),
     assignee_id: Optional[int] = Query(None),
     reporter_id: Optional[int] = Query(None),
+    sort: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db)
 ):
-    issues, total_count, total_pages = await IssueService.list_issues(
-        db, search=search, status=status, type_id=type_id,
-        tag_id=tag_id, assignee_id=assignee_id, reporter_id=reporter_id,
-        page=page, page_size=20
-    )
-
-    issue_types = await IssueTypeService.list_all(db)
-    tags = await TagService.list_all(db)
-    users = await UserService.list_all(db)
-
+    context = await _issue_list_context(db, search, status, type_id, tag_id, assignee_id, reporter_id, sort, page)
     templates = request.app.state.templates
     return templates.TemplateResponse(
         request=request,
@@ -55,21 +96,13 @@ async def list_issues_view(
             "current_user": current_user,
             "active_page": "issues",
             "csrf_token": _get_csrf(request),
-            "issues": issues,
-            "total_count": total_count,
-            "total_pages": total_pages,
-            "current_page": page,
-            "search": search or "",
-            "status": status or "",
-            "type_id": str(type_id) if type_id is not None else "",
-            "tag_id": str(tag_id) if tag_id is not None else "",
-            "assignee_id": str(assignee_id) if assignee_id is not None else "",
-            "reporter_id": str(reporter_id) if reporter_id is not None else "",
-            "issue_types": issue_types,
-            "tags": tags,
-            "users": users
+            "issue_types": await IssueTypeService.list_all(db),
+            "tags": await TagService.list_all(db),
+            "users": await UserService.list_all(db),
+            **context,
         }
     )
+
 
 @router.get("/issues/table", response_class=HTMLResponse)
 async def list_issues_table_partial(
@@ -80,33 +113,17 @@ async def list_issues_table_partial(
     tag_id: Optional[int] = Query(None),
     assignee_id: Optional[int] = Query(None),
     reporter_id: Optional[int] = Query(None),
+    sort: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db)
 ):
-    issues, total_count, total_pages = await IssueService.list_issues(
-        db, search=search, status=status, type_id=type_id,
-        tag_id=tag_id, assignee_id=assignee_id, reporter_id=reporter_id,
-        page=page, page_size=20
-    )
-
+    context = await _issue_list_context(db, search, status, type_id, tag_id, assignee_id, reporter_id, sort, page)
     templates = request.app.state.templates
     return templates.TemplateResponse(
         request=request,
         name="issues/_table.html",
-        context={
-            "current_user": current_user,
-            "issues": issues,
-            "total_count": total_count,
-            "total_pages": total_pages,
-            "current_page": page,
-            "search": search or "",
-            "status": status or "",
-            "type_id": str(type_id) if type_id is not None else "",
-            "tag_id": str(tag_id) if tag_id is not None else "",
-            "assignee_id": str(assignee_id) if assignee_id is not None else "",
-            "reporter_id": str(reporter_id) if reporter_id is not None else "",
-        }
+        context={"current_user": current_user, **context}
     )
 
 @router.get("/issues/new", response_class=HTMLResponse)
@@ -146,7 +163,7 @@ async def create_issue_post(
     _csrf: bool = Depends(verify_csrf_dependency),
     db: AsyncSession = Depends(get_db)
 ):
-    parsed_assignee = int(assignee_id) if assignee_id and assignee_id.strip() else None
+    parsed_assignee = _parse_optional_id(assignee_id)
     try:
         issue = await IssueService.create_issue(
             db,
@@ -210,7 +227,9 @@ async def issue_detail_view(
             "csrf_token": _get_csrf(request),
             "issue": issue,
             "active_users": active_users,
-            "can_edit": can_edit
+            "can_edit": can_edit,
+            "can_change_status": IssueService.can_change_status(current_user, issue),
+            "can_assign": IssueService.can_assign(current_user)
         }
     )
 
@@ -277,7 +296,7 @@ async def edit_issue_post(
             issue_type_id = int(body.get("issue_type_id", issue.issue_type_id))
             description = body.get("description")
             assignee_id_val = body.get("assignee_id")
-            parsed_assignee = int(assignee_id_val) if assignee_id_val is not None and str(assignee_id_val).strip() != "" else None
+            parsed_assignee = _parse_optional_id(assignee_id_val)
             tags = body.get("tags")
             files = []
         except Exception:
@@ -293,7 +312,7 @@ async def edit_issue_post(
         if description is not None:
             description = str(description)
         assignee_id_str = form.get("assignee_id")
-        parsed_assignee = int(assignee_id_str) if assignee_id_str and str(assignee_id_str).strip() else None
+        parsed_assignee = _parse_optional_id(assignee_id_str)
         tags = form.get("tags")
         if tags is not None:
             tags = str(tags)
@@ -383,7 +402,7 @@ async def update_assignee_post(
     db: AsyncSession = Depends(get_db)
 ):
     try:
-        parsed_id = int(assignee_id) if assignee_id and assignee_id.strip() else None
+        parsed_id = _parse_optional_id(assignee_id)
         await IssueService.update_assignee(db, issue_id=issue_id, assignee_id=parsed_id, current_user=current_user)
         return RedirectResponse(url=f"/issues/{issue_id}", status_code=status.HTTP_302_FOUND)
     except (ValueError, IssueServiceException) as exc:

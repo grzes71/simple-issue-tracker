@@ -3,6 +3,7 @@ from fastapi import UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.core.config import settings
 from app.models.attachment import Attachment
 from app.models.user import User, UserRole
 from app.services.storage_service import StorageService, StorageException
@@ -39,6 +40,17 @@ class AttachmentService:
         return result.scalars().first()
 
     @staticmethod
+    def _reject_if_too_large(file) -> None:
+        """Check the size Starlette already knows (the upload is spooled to disk)
+        before reading the whole file into memory."""
+        size = getattr(file, "size", None)
+        if isinstance(size, int) and size > settings.MAX_UPLOAD_SIZE:
+            max_mb = settings.MAX_UPLOAD_SIZE / (1024 * 1024)
+            raise AttachmentServiceException(
+                f"Plik '{file.filename}' ({size / (1024 * 1024):.1f} MB) przekracza limit {max_mb:.1f} MB."
+            )
+
+    @staticmethod
     async def _read_file_content(file) -> bytes:
         if hasattr(file, "read"):
             read_fn = file.read
@@ -65,6 +77,7 @@ class AttachmentService:
             if not file or not getattr(file, "filename", None):
                 continue
 
+            cls._reject_if_too_large(file)
             content = await cls._read_file_content(file)
             if len(content) == 0:
                 continue
@@ -123,6 +136,7 @@ class AttachmentService:
             if not file or not getattr(file, "filename", None):
                 continue
 
+            cls._reject_if_too_large(file)
             content = await cls._read_file_content(file)
             if len(content) == 0:
                 continue

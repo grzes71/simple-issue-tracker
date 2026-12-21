@@ -22,7 +22,7 @@ Zrealizowano kompletną implementację prostego, wydajnego i nowoczesnego system
 - [x] **Pełny cykl życia Issue**:
   - Tworzenie (tytuł, opis, typ, tagi, opcjonalny assignee).
   - Statusy: `OPEN` ↔ `IN_PROGRESS` ↔ `CLOSED` wraz z automatyczną rejestracją `closed_at`.
-  - Uprawnienia: Edycja dozwolona dla Reportera, Assignee oraz Administratora.
+  - Uprawnienia: edycję (tytuł, opis, typ, tagi) ma **Zgłaszający (Reporter)** i **Administrator**; status może zmieniać także **Przypisany (Assignee)**; osobę przypisaną zmienia tylko Administrator.
   - Wielokryterialne filtrowanie (koniunkcja AND): szukanie po tekście, statusie, typie, tagu, assignee, reporterze z paginacją.
 - [x] **Komentarze**:
   - Chronologiczny wątek dyskusji pod zgłoszeniem.

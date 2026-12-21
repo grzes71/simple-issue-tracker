@@ -4,12 +4,26 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.config import settings
-from app.core.security import create_session_token, generate_csrf_token
+from app.core.security import create_user_session_token, generate_csrf_token
+from app.core.rate_limit import login_limiter
 from app.services.user_service import UserService
 from app.routers.deps import get_optional_current_user, get_current_active_user, verify_csrf_dependency
 from app.models.user import User
 
 router = APIRouter(tags=["auth"])
+
+
+def safe_next_url(next_url: Optional[str]) -> str:
+    """Allow only same-site relative paths ("/issues/1"), never "//host" or "/\\host"."""
+    if not next_url or not next_url.startswith("/") or next_url.startswith(("//", "/\\")):
+        return "/issues"
+    if any(c in next_url for c in "\r\n\t"):
+        return "/issues"
+    return next_url
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 @router.get("/login", response_class=HTMLResponse)
 async def login_page(
@@ -25,7 +39,7 @@ async def login_page(
         request=request,
         name="auth/login.html",
         context={
-            "next_url": next or "/issues",
+            "next_url": safe_next_url(next),
             "current_user": None,
             "csrf_token": ""
         }
@@ -39,8 +53,25 @@ async def login_post(
     next: Optional[str] = Form("/issues"),
     db: AsyncSession = Depends(get_db)
 ):
+    limiter_key = f"{_client_ip(request)}|{email.strip().lower()}"
+    if login_limiter.is_blocked(limiter_key):
+        templates = request.app.state.templates
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/login.html",
+            context={
+                "error": "Zbyt wiele nieudanych prób logowania. Spróbuj ponownie za kilkanaście minut.",
+                "email": email,
+                "next_url": safe_next_url(next),
+                "current_user": None,
+                "csrf_token": ""
+            },
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS
+        )
+
     user = await UserService.authenticate(db, email, password)
     if not user:
+        login_limiter.register_failure(limiter_key)
         templates = request.app.state.templates
         return templates.TemplateResponse(
             request=request,
@@ -48,16 +79,18 @@ async def login_post(
             context={
                 "error": "Nieprawidłowy adres email lub hasło, albo konto zostało dezaktywowane.",
                 "email": email,
-                "next_url": next or "/issues",
+                "next_url": safe_next_url(next),
                 "current_user": None,
                 "csrf_token": ""
             },
             status_code=status.HTTP_400_BAD_REQUEST
         )
 
+    login_limiter.reset(limiter_key)
+
     # Valid user - create session
-    token = create_session_token({"user_id": user.id})
-    target_url = next if next and next.startswith("/") else "/issues"
+    token = create_user_session_token(user)
+    target_url = safe_next_url(next)
     response = RedirectResponse(url=target_url, status_code=status.HTTP_302_FOUND)
     
     response.set_cookie(
@@ -154,7 +187,7 @@ async def change_password_post(
         )
 
     # Re-issue refreshed session token
-    new_token = create_session_token({"user_id": current_user.id})
+    new_token = create_user_session_token(current_user)
 
     if is_json:
         from fastapi.responses import JSONResponse

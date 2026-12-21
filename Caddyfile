@@ -1,20 +1,24 @@
 {$DOMAIN:localhost} {
     encode gzip zstd
 
-    # Proxy to FastAPI application
-    reverse_proxy app:8000 {
-        header_up Host {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
+    # Reject oversized requests before they reach the app (attachments are limited to 10 MB each)
+    request_body {
+        max_size 25MB
     }
 
-    # Security headers
+    # Proxy to FastAPI application (Caddy sets X-Forwarded-For/Proto itself)
+    reverse_proxy app:8000
+
     header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
         X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
-        X-XSS-Protection "1; mode=block"
         Referrer-Policy "strict-origin-when-cross-origin"
+        # Templates use inline scripts and HTMX hx-on handlers (evaluated via Function), hence
+        # 'unsafe-inline' and 'unsafe-eval'. The policy still blocks foreign scripts, framing, plugins and form hijacking.
+        # Responses that set their own CSP (attachments) keep it.
+        ?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        -Server
     }
 
     log {

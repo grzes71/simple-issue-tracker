@@ -4,6 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user import User, UserRole
 from app.core.security import hash_password, verify_password
 
+MIN_PASSWORD_LENGTH = 12
+
+
 class UserServiceException(Exception):
     pass
 
@@ -55,6 +58,7 @@ class UserService:
         password: str,
         role: UserRole = UserRole.USER
     ) -> User:
+        UserService.validate_new_password(password)
         normalized_email = email.strip().lower()
         existing = await UserService.get_by_email(session, normalized_email)
         if existing:
@@ -68,6 +72,24 @@ class UserService:
             is_active=True
         )
         session.add(user)
+        await session.commit()
+        await session.refresh(user)
+        return user
+
+    @staticmethod
+    def validate_new_password(password: str) -> None:
+        if len(password or "") < MIN_PASSWORD_LENGTH:
+            raise UserServiceException(f"Hasło musi mieć co najmniej {MIN_PASSWORD_LENGTH} znaków.")
+
+    @staticmethod
+    async def admin_reset_password(session: AsyncSession, target_user_id: int, new_password: str) -> User:
+        """Set a temporary password chosen by an admin. Existing sessions of that user
+        stop working because the session token is bound to the password hash."""
+        user = await UserService.get_by_id(session, target_user_id)
+        if not user:
+            raise UserServiceException("Użytkownik nie istnieje.")
+        UserService.validate_new_password(new_password)
+        user.password_hash = hash_password(new_password)
         await session.commit()
         await session.refresh(user)
         return user
@@ -126,8 +148,8 @@ class UserService:
         if not new_password:
             raise UserServiceException("Nowe hasło nie może być puste.")
 
-        if len(new_password) < 12:
-            raise UserServiceException("Nowe hasło musi mieć co najmniej 12 znaków.")
+        if len(new_password) < MIN_PASSWORD_LENGTH:
+            raise UserServiceException(f"Nowe hasło musi mieć co najmniej {MIN_PASSWORD_LENGTH} znaków.")
 
         if new_password != confirm_password:
             raise UserServiceException("Nowe hasło i jego potwierdzenie nie są identyczne.")
